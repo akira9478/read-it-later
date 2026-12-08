@@ -1,22 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
+  Bookmark,
   ClipboardPaste,
-  Cloud,
-  CloudOff,
   FilePlus2,
-  Inbox,
-  Monitor,
-  Moon,
-  RefreshCw,
+  Menu,
   Search,
-  Settings,
   Sparkles,
-  Sun,
   X,
 } from 'lucide-react';
-import { DigestRow } from './components/DigestRow';
+import { ItemDetailPane } from './components/ItemDetailPane';
+import { ItemRow } from './components/ItemRow';
 import { QuickAddModal } from './components/QuickAddModal';
 import { SettingsModal } from './components/SettingsModal';
+import { Sidebar, type TagCount } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
 import {
   createItem,
@@ -42,25 +38,25 @@ import {
 import type {
   AppSettings,
   DigestItem,
+  ListView,
   SortMode,
-  StatusFilter,
   ToastMessage,
   TypeFilter,
 } from './types';
-import { DAY_MS, isItemOverdue, sortDigestItems } from './utils/expiry';
+import { DAY_MS, sortDigestItems } from './utils/expiry';
 import { fetchYouTubeOEmbedTitle, parseQuickAddInput } from './utils/urlParser';
 
-const TYPE_FILTER_OPTIONS: Array<{ value: TypeFilter; label: string }> = [
-  { value: 'all', label: '全部' },
-  { value: 'youtube', label: 'YouTube' },
-  { value: 'instagram', label: 'IG' },
-  { value: 'article', label: '文章' },
-  { value: 'note', label: '筆記' },
-];
+const TYPE_LABELS: Record<Exclude<TypeFilter, 'all'>, string> = {
+  youtube: 'YouTube',
+  instagram: 'Instagram',
+  article: '網頁文章',
+  note: '純筆記',
+};
 
 export function App() {
   const { preference: themePref, cycleTheme } = useTheme();
   const searchInputId = useId();
+  const sortSelectId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [items, setItems] = useState<DigestItem[]>([]);
@@ -68,13 +64,17 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all_inbox');
+  // Single flat list view (active vs done) + type/tag filters
+  const [listView, setListView] = useState<ListView>('active');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortMode, setSortMode] = useState<SortMode>('urgency');
+  const [sortMode, setSortMode] = useState<SortMode>('newest');
 
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detailFullWidth, setDetailFullWidth] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [quickAddOpen, setQuickAddOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -153,11 +153,13 @@ export function App() {
       if (parsed.url) {
         const duplicate = await findDuplicateByUrl(parsed.url);
         if (duplicate) {
-          setStatusFilter(duplicate.status === 'done' ? 'done' : 'all_inbox');
+          setListView(duplicate.status === 'done' ? 'done' : 'active');
           setTypeFilter('all');
+          setSelectedTag(null);
           setSearchQuery('');
+          setSelectedId(duplicate.id);
           triggerHighlight(duplicate.id);
-          notify('此網址已在清單中，已高亮定位現有項目', 'warning');
+          notify('此網址已在列表中，已為您定位該項目', 'warning');
           return;
         }
       }
@@ -185,8 +187,9 @@ export function App() {
       await createItem(newItem);
       await refreshFromDb();
 
-      setStatusFilter('all_inbox');
+      setListView('active');
       setTypeFilter('all');
+      setSelectedTag(null);
       setSearchQuery('');
       triggerHighlight(newItem.id);
 
@@ -201,8 +204,8 @@ export function App() {
 
       notify(
         newItem.type === 'youtube'
-          ? `已入庫 ${typeLabel}，正在背景補抓真實片名…`
-          : `已入庫 ${typeLabel}（${expiryDays > 0 ? `保鮮期 ${expiryDays} 天` : '常駐'}）`,
+          ? `已加入 ${typeLabel}，正在背景補抓片名…`
+          : `已加入 ${typeLabel}`,
         'success'
       );
 
@@ -226,7 +229,7 @@ export function App() {
         setIsGoogleSignedIn(true);
         if (!silent) {
           notify(
-            `同步完成（共 ${result.mergedCount} 筆，拉取 ${result.pulledCount}、推送 ${result.pushedCount}）`,
+            `Google 試算表同步完成（共 ${result.mergedCount} 筆，拉取 ${result.pulledCount}、推送 ${result.pushedCount}）`,
             'success'
           );
         }
@@ -247,7 +250,7 @@ export function App() {
     [notify, refreshFromDb]
   );
 
-  // Initial load, URL ?add= intake, and silent auto-sync if token is valid
+  // Initial load, URL ?add= intake, and silent auto-sync
   useEffect(() => {
     let active = true;
 
@@ -288,7 +291,7 @@ export function App() {
     };
   }, [handleQuickAdd, refreshFromDb, runGoogleSync]);
 
-  // Refresh expiry badges every minute
+  // Refresh expiry style indicators every minute
   useEffect(() => {
     const interval = window.setInterval(() => {
       setNow(Date.now());
@@ -296,7 +299,7 @@ export function App() {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Global Ctrl+V / Cmd+V paste intake & "/" search focus shortcut
+  // Global Ctrl+V / Cmd+V paste intake, "/" search shortcut, Escape closes detail pane
   useEffect(() => {
     const isEditable = (el: HTMLElement | null) =>
       Boolean(
@@ -325,6 +328,7 @@ export function App() {
 
     const onGlobalKeyDown = (event: KeyboardEvent) => {
       if (quickAddOpen || settingsOpen) return;
+
       if (
         event.key === '/' &&
         !event.metaKey &&
@@ -334,6 +338,13 @@ export function App() {
       ) {
         event.preventDefault();
         searchInputRef.current?.focus();
+      } else if (
+        event.key === 'Escape' &&
+        selectedId &&
+        !isEditable(document.activeElement as HTMLElement | null)
+      ) {
+        setSelectedId(null);
+        setDetailFullWidth(false);
       }
     };
 
@@ -343,7 +354,7 @@ export function App() {
       window.removeEventListener('paste', onGlobalPaste);
       window.removeEventListener('keydown', onGlobalKeyDown);
     };
-  }, [handleQuickAdd, quickAddOpen, settingsOpen]);
+  }, [handleQuickAdd, quickAddOpen, selectedId, settingsOpen]);
 
   const handlePasteButtonClick = async () => {
     try {
@@ -355,7 +366,7 @@ export function App() {
         }
       }
     } catch {
-      // Fallback to minimal input modal
+      // Fallback to manual modal
     }
     setQuickAddOpen(true);
   };
@@ -364,7 +375,7 @@ export function App() {
     const currentSettings = await getSettings();
     if (!currentSettings.googleClientId.trim()) {
       setSettingsOpen(true);
-      notify('請先在設定中填入您的 Google OAuth Client ID', 'info');
+      notify('請先在系統設定填入 Google OAuth Client ID', 'info');
       return;
     }
 
@@ -395,7 +406,7 @@ export function App() {
   const handleGoogleDisconnect = () => {
     clearAccessToken();
     setIsGoogleSignedIn(false);
-    notify('已中斷 Google 雲端連線，資料仍完整保留於本機', 'info');
+    notify('已中斷 Google 試算表連線，本機資料不受影響', 'info');
   };
 
   const handleToggleStatus = async (item: DigestItem) => {
@@ -403,7 +414,7 @@ export function App() {
     await patchItem(item.id, { status: nextStatus });
     await refreshFromDb();
     notify(
-      nextStatus === 'done' ? `已標記消化：${item.title}` : `已移回待看：${item.title}`,
+      nextStatus === 'done' ? `已標記完成：${item.title}` : `已移回列表：${item.title}`,
       'success',
       {
         label: '復原',
@@ -418,7 +429,7 @@ export function App() {
     const nextDue = Date.now() + 7 * DAY_MS;
     await patchItem(item.id, { due_at: nextDue });
     await refreshFromDb();
-    notify('已延長 7 天保鮮期', 'success');
+    notify('已延長 7 天提醒期限', 'success');
   };
 
   const handleTogglePermanent = async (item: DigestItem) => {
@@ -426,23 +437,23 @@ export function App() {
     const nextDue = isCurrentlyPermanent ? Date.now() + 7 * DAY_MS : 0;
     await patchItem(item.id, { due_at: nextDue });
     await refreshFromDb();
-    notify(
-      isCurrentlyPermanent ? '已取消常駐，恢復 7 天保鮮期' : '已設為常駐（永不逾期）',
-      'info'
-    );
+    notify(isCurrentlyPermanent ? '已取消常駐，改為 7 天提醒' : '已設為常駐', 'info');
   };
 
   const handleSetCustomDueAt = async (item: DigestItem, dueAt: number) => {
     await patchItem(item.id, { due_at: dueAt });
     await refreshFromDb();
-    notify('已更新保鮮期限', 'success');
+    notify('已更新提醒期限', 'success');
   };
 
   const handleDeleteItem = async (item: DigestItem) => {
     await softDeleteItem(item.id);
-    if (expandedId === item.id) setExpandedId(null);
+    if (selectedId === item.id) {
+      setSelectedId(null);
+      setDetailFullWidth(false);
+    }
     await refreshFromDb();
-    notify(`已移除：${item.title}`, 'info', {
+    notify(`已刪除：${item.title}`, 'info', {
       label: '復原',
       onClick: () => {
         void restoreItem(item.id).then(refreshFromDb);
@@ -466,10 +477,10 @@ export function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `digest-inbox-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `read-it-later-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    notify(`已匯出 ${allItems.length} 筆資料備份`, 'success');
+    notify(`已匯出 ${allItems.length} 筆備份資料`, 'success');
   };
 
   const handleImportJson = async (file: File) => {
@@ -511,7 +522,7 @@ export function App() {
         url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         domain: 'youtube.com',
         content_md:
-          '## 重點筆記\n- 採用 Local-first 架構，頁面開啟零延遲\n- [ ] 測試 IndexedDB 索引效能\n- [ ] 試著點擊上方按鈕呼叫 ChatGPT / Gemini / NotebookLM',
+          '## 重點筆記\n- 採用 Local-first 架構，離線讀寫零延遲\n- [ ] 測試 IndexedDB 索引效能\n- [ ] 使用上方 AI 快捷按鈕整理摘要',
         tags: ['架構', '前端'],
         status: 'inbox',
         due_at: t + 2 * DAY_MS,
@@ -523,11 +534,11 @@ export function App() {
       {
         id: createUuid(),
         type: 'article',
-        title: '如何建立低摩擦的資訊消化流程（Read-it-later 實戰）',
+        title: 'IndexedDB 實戰：建立高效能離線 Web App',
         url: 'https://web.dev/articles/indexeddb',
         domain: 'web.dev',
-        content_md: '### 閱讀前問題\n1. 如何避免文章囤積成焦慮清單？\n2. 7 天保鮮期如何搭配常駐機制？',
-        tags: ['生產力', 'IndexedDB'],
+        content_md: '### 閱讀重點\n1. 非同步交易效能比較\n2. 搭配 Google Sheets 做跨裝置同步',
+        tags: ['前端', 'IndexedDB'],
         status: 'inbox',
         due_at: t - 2 * DAY_MS,
         created_at: t - 9 * DAY_MS,
@@ -538,12 +549,12 @@ export function App() {
       {
         id: createUuid(),
         type: 'note',
-        title: '本週資訊消化原則備忘',
+        title: '閱讀清單管理備忘',
         url: '',
         domain: '',
         content_md:
-          '## 消化原則\n- 看到好內容先貼進來，不打斷當下工作流\n- 超過 7 天還沒點開的連結會自動降淡提醒，但不刪除\n- 真正值得長期留存的才按 **∞ 常駐**',
-        tags: ['原則'],
+          '## 使用方式\n- 看到想看的文章或影片直接按 `Ctrl/Cmd+V` 加入列表\n- 逾期項目會在列表左側以紅線標示提醒，但絕不會自動刪除\n- 長期保留的參考資料可按 `∞` 設為常駐',
+        tags: ['筆記'],
         status: 'inbox',
         due_at: 0,
         created_at: t - DAY_MS,
@@ -557,31 +568,49 @@ export function App() {
       await createItem(demo);
     }
     await refreshFromDb();
-    setExpandedId(demoItems[0].id);
-    notify('已載入 3 筆範例資料，點擊任一列即可展開消化面板', 'success');
+    setSelectedId(demoItems[0].id);
+    notify('已載入 3 筆範例資料，點擊列表項目即可於右側檢視與筆記', 'success');
   };
 
-  const counts = useMemo(() => {
-    let allInbox = 0;
-    let fresh = 0;
-    let overdue = 0;
+  // Sidebar counts (active vs done, plus types within current view)
+  const sidebarCounts = useMemo(() => {
+    let active = 0;
     let done = 0;
+    let youtube = 0;
+    let instagram = 0;
+    let article = 0;
+    let note = 0;
 
     for (const item of items) {
-      if (item.status === 'done') {
-        done++;
-      } else {
-        allInbox++;
-        if (isItemOverdue(item, now)) {
-          overdue++;
-        } else {
-          fresh++;
-        }
+      const isDone = item.status === 'done';
+      if (isDone) done++;
+      else active++;
+
+      const inCurrentView = listView === 'done' ? isDone : !isDone;
+      if (inCurrentView) {
+        if (item.type === 'youtube') youtube++;
+        else if (item.type === 'instagram') instagram++;
+        else if (item.type === 'article') article++;
+        else if (item.type === 'note') note++;
       }
     }
 
-    return { allInbox, fresh, overdue, done };
-  }, [items, now]);
+    return { active, done, youtube, instagram, article, note };
+  }, [items, listView]);
+
+  const sidebarTags = useMemo<TagCount[]>(() => {
+    const freq = new Map<string, number>();
+    for (const item of items) {
+      const inCurrentView = listView === 'done' ? item.status === 'done' : item.status !== 'done';
+      if (!inCurrentView) continue;
+      for (const tag of item.tags) {
+        freq.set(tag, (freq.get(tag) ?? 0) + 1);
+      }
+    }
+    return Array.from(freq.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([tag, count]) => ({ tag, count }));
+  }, [items, listView]);
 
   const allKnownTags = useMemo(() => {
     const freq = new Map<string, number>();
@@ -599,16 +628,10 @@ export function App() {
     const q = searchQuery.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
-      if (statusFilter === 'all_inbox' && item.status !== 'inbox') return false;
-      if (statusFilter === 'fresh' && (item.status !== 'inbox' || isItemOverdue(item, now))) {
-        return false;
-      }
-      if (statusFilter === 'overdue' && (item.status !== 'inbox' || !isItemOverdue(item, now))) {
-        return false;
-      }
-      if (statusFilter === 'done' && item.status !== 'done') return false;
-
+      if (listView === 'active' && item.status !== 'inbox') return false;
+      if (listView === 'done' && item.status !== 'done') return false;
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
+      if (selectedTag && !item.tags.includes(selectedTag)) return false;
 
       if (q) {
         const matchTitle = item.title.toLowerCase().includes(q);
@@ -624,412 +647,350 @@ export function App() {
     });
 
     return sortDigestItems(filtered, sortMode, now);
-  }, [items, statusFilter, typeFilter, searchQuery, sortMode, now]);
+  }, [items, listView, typeFilter, selectedTag, searchQuery, sortMode, now]);
 
-  const statusTabs: Array<{ id: StatusFilter; label: string; count: number; isAlert?: boolean }> = [
-    { id: 'all_inbox', label: '全部待看', count: counts.allInbox },
-    { id: 'fresh', label: '保鮮期內', count: counts.fresh },
-    { id: 'overdue', label: '已逾期', count: counts.overdue, isAlert: counts.overdue > 0 },
-    { id: 'done', label: '已消化', count: counts.done },
-  ];
+  const selectedItem = useMemo(
+    () => (selectedId ? items.find((i) => i.id === selectedId) ?? null : null),
+    [items, selectedId]
+  );
 
-  const themeLabel =
-    themePref === 'light'
-      ? '切換為深色模式（目前：淺色）'
-      : themePref === 'dark'
-        ? '切換為跟隨系統（目前：深色）'
-        : '切換為淺色模式（目前：系統）';
+  const hasActiveFilters = Boolean(searchQuery || typeFilter !== 'all' || selectedTag);
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] pb-28 text-[var(--text-primary)]">
-      {/* Minimalist Sticky Navigation Header */}
-      <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)]/85 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--cta-bg)] text-[var(--cta-text)]">
-              <Inbox className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <h1 className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--text-primary)]">
-              Digest Inbox
+    <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Left Omnivore-Style Admin Sidebar */}
+      <Sidebar
+        openMobile={sidebarOpenMobile}
+        onCloseMobile={() => setSidebarOpenMobile(false)}
+        listView={listView}
+        onSelectListView={(view) => {
+          setListView(view);
+          setSelectedTag(null);
+        }}
+        typeFilter={typeFilter}
+        onSelectTypeFilter={setTypeFilter}
+        selectedTag={selectedTag}
+        onSelectTag={setSelectedTag}
+        counts={sidebarCounts}
+        tags={sidebarTags}
+        isGoogleSignedIn={isGoogleSignedIn}
+        isSyncing={isSyncing}
+        dirtyCount={dirtyCount}
+        onSyncClick={() => void handleSyncButtonClick()}
+        onOpenSettings={() => setSettingsOpen(true)}
+        themePref={themePref}
+        onCycleTheme={cycleTheme}
+      />
+
+      {/* Main Admin Workspace */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Top Admin Toolbar */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
+          {/* Left: Hamburger + View Title + Active Filter Badges */}
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarOpenMobile(true)}
+              aria-label="開啟側邊導覽選單"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-secondary)] hover:bg-[var(--bg-hover)] lg:hidden"
+            >
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            </button>
+
+            <h1 className="truncate text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)] sm:text-[15px]">
+              {listView === 'done' ? '已完成' : '全部列表'}
             </h1>
+
+            {typeFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setTypeFilter('all')}
+                className="hidden items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] sm:inline-flex"
+              >
+                {TYPE_LABELS[typeFilter]}
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+
+            {selectedTag && (
+              <button
+                type="button"
+                onClick={() => setSelectedTag(null)}
+                className="hidden items-center gap-1 rounded-md bg-[var(--bg-selected)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)] sm:inline-flex"
+              >
+                #{selectedTag}
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            {/* Sync Status Button */}
-            <button
-              type="button"
-              onClick={handleSyncButtonClick}
-              disabled={isSyncing}
-              aria-label={isGoogleSignedIn ? '立即與 Google 試算表同步' : '連線 Google 試算表'}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
-            >
-              {isSyncing ? (
-                <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              ) : isGoogleSignedIn ? (
-                <Cloud className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
-              ) : (
-                <CloudOff className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden="true" />
-              )}
-              <span className="hidden sm:inline">
-                {isSyncing ? '同步中' : isGoogleSignedIn ? '已同步' : '同步'}
-              </span>
-              {dirtyCount > 0 && isGoogleSignedIn && !isSyncing && (
-                <span
-                  className="h-1.5 w-1.5 rounded-full bg-[var(--warning)]"
-                  title={`尚有 ${dirtyCount} 筆待同步`}
-                  aria-label={`尚有 ${dirtyCount} 筆待同步`}
-                />
-              )}
-            </button>
-
-            {/* Theme Cycle */}
-            <button
-              type="button"
-              onClick={cycleTheme}
-              aria-label={themeLabel}
-              title={themeLabel}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
-              {themePref === 'light' ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
-              ) : themePref === 'dark' ? (
-                <Moon className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Monitor className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-
-            {/* Settings */}
-            <button
-              type="button"
-              onClick={() => setSettingsOpen(true)}
-              aria-label="開啟系統設定"
-              title="系統設定"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-            >
-              <Settings className="h-4 w-4" aria-hidden="true" />
-            </button>
-
-            <span
-              className="mx-1 hidden h-4 w-px bg-[var(--border-hairline)] sm:inline-block"
+          {/* Center: Admin Search Bar */}
+          <div className="relative hidden max-w-md flex-1 md:block">
+            <label htmlFor={searchInputId} className="sr-only">
+              搜尋標題、網域、標籤或筆記
+            </label>
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
               aria-hidden="true"
             />
+            <input
+              id={searchInputId}
+              ref={searchInputRef}
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape' && searchQuery) setSearchQuery('');
+              }}
+              placeholder="搜尋標題、網域、標籤或筆記…"
+              className="h-8 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] pl-8 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-[border-color,background-color] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
+            />
+            {searchQuery ? (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="清除搜尋"
+                className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[var(--text-muted)] hover:bg-[var(--bg-hover)]"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <kbd
+                aria-hidden="true"
+                className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-faint)]"
+              >
+                /
+              </kbd>
+            )}
+          </div>
 
-            {/* Secondary manual input on desktop */}
+          {/* Right: Sort + Secondary Add Note + Single Primary CTA */}
+          <div className="flex shrink-0 items-center gap-2">
+            <label htmlFor={sortSelectId} className="sr-only">
+              排序方式
+            </label>
+            <select
+              id={sortSelectId}
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as SortMode)}
+              className="h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)]"
+            >
+              <option value="newest">最新加入</option>
+              <option value="urgency">快到期優先</option>
+              <option value="freshness">逾期沉底</option>
+            </select>
+
             <button
               type="button"
               onClick={() => setQuickAddOpen(true)}
+              aria-label="手動輸入網址或筆記"
               className="hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:inline-flex"
             >
               <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-              筆記
+              手動輸入
             </button>
 
-            {/* Single Primary Action on Desktop */}
             <button
               type="button"
               onClick={handlePasteButtonClick}
-              className="hidden h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] transition-[background-color,transform] hover:bg-[var(--cta-bg-hover)] active:scale-[0.98] sm:inline-flex"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] transition-[background-color,transform] hover:bg-[var(--cta-bg-hover)] active:scale-[0.98]"
             >
               <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-              + 貼上網址
+              <span>+ 貼上網址</span>
             </button>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-4xl px-4 pt-6 sm:px-6 sm:pt-8">
-        {/* Whitespace-Separated Control Bar (No Heavy Boxes) */}
-        <section aria-label="篩選與搜尋" className="mb-5 space-y-4">
-          {/* Status Tabs + Sort Mode */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="消化狀態">
-              {statusTabs.map((tab) => {
-                const active = statusFilter === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setStatusFilter(tab.id)}
-                    className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'bg-[var(--bg-active)] text-[var(--text-primary)] font-semibold'
-                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    <span>{tab.label}</span>
-                    <span
-                      className={`tabular-nums rounded-md px-1.5 py-0.5 text-[11px] leading-none ${
-                        tab.isAlert && !active
-                          ? 'bg-[var(--danger-bg)] text-[var(--danger)] font-medium'
-                          : active
-                            ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                            : 'text-[var(--text-faint)]'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Segmented Sort Toggle */}
-            <div
-              className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-0.5 text-xs"
-              role="group"
-              aria-label="排序方式"
-            >
+        {/* Mobile Search Bar */}
+        <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-2 md:hidden">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="搜尋標題、網域、標籤或筆記"
+              placeholder="搜尋標題、網域、標籤或筆記…"
+              className="h-8 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] pl-8 pr-8 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
+            />
+            {searchQuery && (
               <button
                 type="button"
-                onClick={() => setSortMode('urgency')}
-                aria-pressed={sortMode === 'urgency'}
-                className={`h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors ${
-                  sortMode === 'urgency'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
+                onClick={() => setSearchQuery('')}
+                aria-label="清除搜尋"
+                className="absolute right-1.5 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-[var(--text-muted)]"
               >
-                緊迫度優先
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
-              <button
-                type="button"
-                onClick={() => setSortMode('freshness')}
-                aria-pressed={sortMode === 'freshness'}
-                className={`h-7 rounded-md px-2.5 text-[11px] font-medium transition-colors ${
-                  sortMode === 'freshness'
-                    ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                新鮮度優先
-              </button>
-            </div>
-          </div>
-
-          {/* Search Input + Type Filter Pills */}
-          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 sm:max-w-md">
-              <label htmlFor={searchInputId} className="sr-only">
-                搜尋標題、網域、標籤或筆記
-              </label>
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-faint)]"
-                aria-hidden="true"
-              />
-              <input
-                id={searchInputId}
-                ref={searchInputRef}
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && searchQuery) {
-                    setSearchQuery('');
-                  }
-                }}
-                placeholder="搜尋標題、網域、標籤或筆記…"
-                className="h-9 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] pl-8 pr-12 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-[border-color] focus:border-[var(--border-strong)] sm:text-[13px]"
-              />
-              {searchQuery ? (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  aria-label="清除搜尋關鍵字"
-                  className="absolute right-2 top-1/2 inline-flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              ) : (
-                <kbd
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-2.5 top-1/2 hidden -translate-y-1/2 rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-faint)] sm:inline-block"
-                >
-                  /
-                </kbd>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="內容類型篩選">
-              {TYPE_FILTER_OPTIONS.map((opt) => {
-                const active = typeFilter === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setTypeFilter(opt.value)}
-                    className={`h-8 rounded-lg px-2.5 text-xs font-medium transition-colors ${
-                      active
-                        ? 'border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
-                        : 'border border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-
-        {/* Unified Digest Surface (Skeleton / Empty / Hairline List) */}
-        {!isLoaded ? (
-          <div
-            aria-busy="true"
-            aria-label="載入清單中"
-            className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl bg-[var(--bg-surface)]"
-            style={{ boxShadow: 'var(--shadow-card)' }}
-          >
-            {[0, 1, 2].map((i) => (
-              <div key={i} className="flex h-14 items-center gap-3 px-4">
-                <div className="h-4 w-4 rounded-full bg-[var(--bg-subtle)]" />
-                <div className="h-5 w-5 rounded-md bg-[var(--bg-subtle)]" />
-                <div className="h-3.5 flex-1 max-w-xs rounded bg-[var(--bg-subtle)]" />
-                <div className="ml-auto h-5 w-16 rounded-md bg-[var(--bg-subtle)]" />
-              </div>
-            ))}
-          </div>
-        ) : visibleItems.length === 0 ? (
-          <div
-            className="flex flex-col items-center justify-center rounded-2xl bg-[var(--bg-surface)] px-6 py-16 text-center"
-            style={{ boxShadow: 'var(--shadow-card)' }}
-          >
-            <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
-              <Inbox className="h-5 w-5" aria-hidden="true" />
-            </div>
-            {items.length === 0 ? (
-              <>
-                <h2 className="text-balance text-[15px] font-semibold tracking-[-0.01em] text-[var(--text-primary)]">
-                  收件匣目前清空
-                </h2>
-                <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--text-muted)]">
-                  在任意處按下{' '}
-                  <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
-                    Ctrl / ⌘ + V
-                  </kbd>{' '}
-                  即可貼入 YouTube、Instagram、文章連結或純文字筆記，自動啟用 7 天保鮮期。
-                </p>
-                <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSeedDemoItems}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    載入範例體驗
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handlePasteButtonClick}
-                    className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)]"
-                  >
-                    <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-                    貼上第一個連結
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2 className="text-balance text-sm font-semibold text-[var(--text-primary)]">
-                  沒有符合條件的項目
-                </h2>
-                <p className="mt-1 text-xs text-[var(--text-muted)]">
-                  試著切換狀態頁籤或清除搜尋關鍵字。
-                </p>
-                {(searchQuery || typeFilter !== 'all' || statusFilter !== 'all_inbox') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStatusFilter('all_inbox');
-                      setTypeFilter('all');
-                      setSearchQuery('');
-                    }}
-                    className="mt-4 h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)]"
-                  >
-                    重設篩選條件
-                  </button>
-                )}
-              </>
             )}
           </div>
-        ) : (
-          <div
-            className="divide-y divide-[var(--border-hairline)] overflow-hidden rounded-2xl bg-[var(--bg-surface)]"
-            style={{ boxShadow: 'var(--shadow-card)' }}
+        </div>
+
+        {/* Master-Detail Split Body */}
+        <div className="relative flex min-h-0 flex-1 overflow-hidden">
+          {/* Center List Column */}
+          <main
+            className={`overscroll-contain flex min-w-0 flex-col overflow-y-auto bg-[var(--bg-canvas)] ${
+              selectedItem
+                ? detailFullWidth
+                  ? 'hidden'
+                  : 'flex-1 xl:w-[46%] xl:min-w-[380px] xl:max-w-[560px] xl:flex-none xl:border-r xl:border-[var(--border-hairline)]'
+                : 'flex-1'
+            }`}
           >
-            {visibleItems.map((item) => (
-              <DigestRow
-                key={item.id}
-                item={item}
-                isExpanded={expandedId === item.id}
-                isHighlighted={highlightedId === item.id}
+            {/* Sub-header Bar */}
+            <div className="sticky top-0 z-10 flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/85 px-4 text-[11px] text-[var(--text-muted)] backdrop-blur-xs">
+              <span className="tabular-nums font-medium">
+                共 {visibleItems.length} 筆{hasActiveFilters ? '（已篩選）' : ''}
+              </span>
+              <span className="hidden sm:inline">
+                按{' '}
+                <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 font-mono text-[10px]">
+                  Ctrl/⌘+V
+                </kbd>{' '}
+                直接貼上加入 · 逾期以紅線提示不刪除
+              </span>
+            </div>
+
+            {!isLoaded ? (
+              <div
+                aria-busy="true"
+                aria-label="載入列表中"
+                className="divide-y divide-[var(--border-hairline)]"
+              >
+                {[0, 1, 2, 3].map((i) => (
+                  <div key={i} className="flex h-14 items-center gap-3 px-4">
+                    <div className="h-4 w-4 rounded bg-[var(--bg-subtle)]" />
+                    <div className="h-4 w-4 rounded bg-[var(--bg-subtle)]" />
+                    <div className="h-3.5 flex-1 max-w-sm rounded bg-[var(--bg-subtle)]" />
+                    <div className="ml-auto h-5 w-16 rounded bg-[var(--bg-subtle)]" />
+                  </div>
+                ))}
+              </div>
+            ) : visibleItems.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] text-[var(--text-muted)]">
+                  <Bookmark className="h-5 w-5" aria-hidden="true" />
+                </div>
+                {items.length === 0 ? (
+                  <>
+                    <h2 className="text-balance text-sm font-semibold text-[var(--text-primary)]">
+                      目前沒有儲存的項目
+                    </h2>
+                    <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-[var(--text-muted)]">
+                      在頁面任意處按{' '}
+                      <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
+                        Ctrl / ⌘ + V
+                      </kbd>{' '}
+                      或點擊右上角按鈕，即可加入 YouTube、Instagram、網頁文章或筆記。
+                    </p>
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={handleSeedDemoItems}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                        載入 3 筆範例
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handlePasteButtonClick}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-xs font-semibold text-[var(--cta-text)] hover:bg-[var(--cta-bg-hover)]"
+                      >
+                        <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
+                        貼上第一個連結
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <h2 className="text-balance text-sm font-semibold text-[var(--text-primary)]">
+                      沒有符合篩選條件的項目
+                    </h2>
+                    <p className="mt-1 text-xs text-[var(--text-muted)]">
+                      試著清除搜尋關鍵字或切換左側篩選。
+                    </p>
+                    {hasActiveFilters && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTypeFilter('all');
+                          setSelectedTag(null);
+                          setSearchQuery('');
+                        }}
+                        className="mt-4 h-8 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
+                      >
+                        清除所有篩選
+                      </button>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {visibleItems.map((item) => (
+                  <ItemRow
+                    key={item.id}
+                    item={item}
+                    isSelected={selectedId === item.id}
+                    isHighlighted={highlightedId === item.id}
+                    isCompactLayout={Boolean(selectedItem)}
+                    now={now}
+                    onSelect={() => setSelectedId((prev) => (prev === item.id ? null : item.id))}
+                    onToggleStatus={() => void handleToggleStatus(item)}
+                    onExtend7Days={() => void handleExtend7Days(item)}
+                    onTogglePermanent={() => void handleTogglePermanent(item)}
+                    onDelete={() => void handleDeleteItem(item)}
+                    onTagClick={(tag) => setSelectedTag((prev) => (prev === tag ? null : tag))}
+                  />
+                ))}
+              </div>
+            )}
+          </main>
+
+          {/* Right Omnivore-Style Detail / Reader Pane */}
+          {selectedItem && (
+            <div
+              className={`${
+                detailFullWidth
+                  ? 'flex-1'
+                  : 'absolute inset-0 z-20 xl:static xl:z-auto xl:flex-1'
+              } min-w-0 bg-[var(--bg-surface)]`}
+            >
+              <ItemDetailPane
+                item={selectedItem}
                 allKnownTags={allKnownTags}
                 notebookLmUrl={settings.notebookLmUrl}
                 now={now}
-                onToggleExpand={() =>
-                  setExpandedId((prev) => (prev === item.id ? null : item.id))
-                }
-                onToggleStatus={() => void handleToggleStatus(item)}
-                onExtend7Days={() => void handleExtend7Days(item)}
-                onTogglePermanent={() => void handleTogglePermanent(item)}
-                onSetCustomDueAt={(dueAt) => void handleSetCustomDueAt(item, dueAt)}
-                onDelete={() => void handleDeleteItem(item)}
+                isExpandedFull={detailFullWidth}
+                onToggleExpandFull={() => setDetailFullWidth((v) => !v)}
+                onClose={() => {
+                  setSelectedId(null);
+                  setDetailFullWidth(false);
+                }}
+                onToggleStatus={() => void handleToggleStatus(selectedItem)}
+                onExtend7Days={() => void handleExtend7Days(selectedItem)}
+                onTogglePermanent={() => void handleTogglePermanent(selectedItem)}
+                onSetCustomDueAt={(dueAt) => void handleSetCustomDueAt(selectedItem, dueAt)}
+                onDelete={() => void handleDeleteItem(selectedItem)}
                 onUpdateTitle={(title) => {
-                  void patchItem(item.id, { title }).then(refreshFromDb);
+                  void patchItem(selectedItem.id, { title }).then(refreshFromDb);
                 }}
                 onUpdateTags={(tags) => {
-                  void patchItem(item.id, { tags }).then(refreshFromDb);
+                  void patchItem(selectedItem.id, { tags }).then(refreshFromDb);
                 }}
                 onUpdateContent={(content_md) => {
-                  void patchItem(item.id, { content_md }).then(refreshFromDb);
+                  void patchItem(selectedItem.id, { content_md }).then(refreshFromDb);
                 }}
-                onTagClick={(tag) => setSearchQuery(tag)}
                 onNotify={notify}
               />
-            ))}
-          </div>
-        )}
-
-        {/* Quiet Operational Footer */}
-        <footer className="mt-6 flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-[var(--text-faint)]">
-          <span>
-            <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 font-mono text-[10px] text-[var(--text-muted)]">
-              Ctrl/⌘+V
-            </kbd>{' '}
-            入庫 ·{' '}
-            <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-1 font-mono text-[10px] text-[var(--text-muted)]">
-              /
-            </kbd>{' '}
-            搜尋 · 逾期僅調淡不刪除
-          </span>
-          <span className="tabular-nums">本機 IndexedDB · 共 {items.length} 筆</span>
-        </footer>
-      </main>
-
-      {/* Mobile-Only Floating Action Bar (ensures strictly ONE primary CTA per viewport) */}
-      <div className="fixed bottom-5 right-4 z-40 flex items-center gap-2 sm:hidden">
-        <button
-          type="button"
-          onClick={() => setQuickAddOpen(true)}
-          aria-label="手動輸入或筆記"
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]"
-          style={{ boxShadow: 'var(--shadow-elevated)' }}
-        >
-          <FilePlus2 className="h-4 w-4" aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          onClick={handlePasteButtonClick}
-          className="inline-flex h-11 items-center gap-2 rounded-full bg-[var(--cta-bg)] px-5 text-sm font-semibold text-[var(--cta-text)] transition-transform active:scale-95"
-          style={{ boxShadow: 'var(--shadow-elevated)' }}
-        >
-          <ClipboardPaste className="h-4 w-4" aria-hidden="true" />
-          + 貼上網址
-        </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Modals & Live Toasts */}

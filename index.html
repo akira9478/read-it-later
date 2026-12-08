@@ -3,23 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d0f12" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="資訊消化型簡表（Digest Inbox）— 極低摩擦入庫、資訊保鮮期與簡表展開式消化體驗"
+      content="Read-it-later — 極低摩擦收集與管理文章、YouTube、Instagram 與筆記的純前端閱讀工具"
     />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Digest Inbox" />
+    <meta name="apple-mobile-web-app-title" content="Read-it-later" />
     <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon.svg" />
     <link rel="manifest" href="./manifest.webmanifest" />
-    <title>Digest Inbox · 資訊消化型簡表</title>
+    <title>Read-it-later</title>
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem('digest_inbox_theme') || 'system';
+          var pref = localStorage.getItem('read_it_later_theme') || 'system';
           var dark =
             pref === 'dark' ||
             (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);

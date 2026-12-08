@@ -1,12 +1,12 @@
 {
-  "name": "Digest Inbox · 資訊消化型簡表",
-  "short_name": "Digest Inbox",
-  "description": "極低摩擦入庫、資訊保鮮期與簡表展開式消化體驗的零後端 Read-it-later 應用",
+  "name": "Read-it-later",
+  "short_name": "Read-it-later",
+  "description": "純前端 Read-it-later 管理介面 — 支援 YouTube、Instagram、文章、Markdown 筆記與 Google Sheets 雙向同步",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f172a",
+  "background_color": "#ffffff",
+  "theme_color": "#111827",
   "icons": [
     {
       "src": "./icon.svg",

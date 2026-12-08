@@ -58,7 +58,7 @@ export function QuickAddModal({ open, initialText = '', onClose, onSubmit }: Qui
           <div className="flex items-center gap-2">
             <Link2 className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
             <h2 id={headingId} className="text-balance text-sm font-semibold tracking-[-0.01em]">
-              快速入庫
+              新增連結或筆記
             </h2>
           </div>
           <button
@@ -146,7 +146,7 @@ export function QuickAddModal({ open, initialText = '', onClose, onSubmit }: Qui
                 disabled={!text.trim()}
                 className="h-9 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
-                立即入庫
+                加入列表
               </button>
             </div>
           </div>

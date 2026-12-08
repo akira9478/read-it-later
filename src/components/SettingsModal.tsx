@@ -122,7 +122,7 @@ export function SettingsModal({
           <section className="space-y-4 py-5">
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                消化偏好
+                一般偏好
               </h3>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -131,7 +131,7 @@ export function SettingsModal({
                   htmlFor={expiryDaysId}
                   className="block text-xs font-medium text-[var(--text-primary)]"
                 >
-                  預設資訊保鮮期（天）
+                  預設提醒天數（天）
                 </label>
                 <div className="flex items-center gap-2.5">
                   <input

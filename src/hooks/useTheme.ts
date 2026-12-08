@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
-const STORAGE_KEY = 'digest_inbox_theme';
+const STORAGE_KEY = 'read_it_later_theme';
 
 function readStoredTheme(): ThemePreference {
   try {

@@ -8,6 +8,7 @@ export interface ExpiryBadgeInfo {
   state: ExpiryState;
   label: string;
   isOverdue: boolean;
+  isUrgent: boolean;
   daysLeft: number | null;
   daysOverdue: number;
   badgeClass: string;
@@ -19,6 +20,7 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       state: 'permanent',
       label: '📌 常駐',
       isOverdue: false,
+      isUrgent: false,
       daysLeft: null,
       daysOverdue: 0,
       badgeClass:
@@ -34,10 +36,11 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       state: 'overdue',
       label: `⚠️ 逾期 ${daysOverdue} 天`,
       isOverdue: true,
+      isUrgent: true,
       daysLeft: -daysOverdue,
       daysOverdue,
       badgeClass:
-        'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)] font-medium',
+        'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)] font-semibold',
     };
   }
 
@@ -46,6 +49,7 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       state: 'today',
       label: '🔥 今天到期',
       isOverdue: false,
+      isUrgent: true,
       daysLeft: 0,
       daysOverdue: 0,
       badgeClass:
@@ -60,6 +64,7 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       state: 'warning',
       label: `⏳ 剩 ${daysLeft} 天`,
       isOverdue: false,
+      isUrgent: false,
       daysLeft,
       daysOverdue: 0,
       badgeClass:
@@ -71,6 +76,7 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
     state: 'fresh',
     label: `⏳ 剩 ${daysLeft} 天`,
     isOverdue: false,
+    isUrgent: false,
     daysLeft,
     daysOverdue: 0,
     badgeClass:
@@ -92,6 +98,10 @@ export function sortDigestItems(
       return b.updated_at - a.updated_at;
     }
 
+    if (mode === 'newest') {
+      return b.created_at - a.created_at;
+    }
+
     const aOverdue = isItemOverdue(a, now);
     const bOverdue = isItemOverdue(b, now);
 
@@ -102,6 +112,7 @@ export function sortDigestItems(
       return b.created_at - a.created_at;
     }
 
+    // freshness: non-overdue newest first, overdue sunk to bottom
     if (aOverdue !== bOverdue) {
       return aOverdue ? 1 : -1;
     }

@@ -280,8 +280,8 @@ export function MarkdownEditor({
             ref={textareaRef}
             value={value}
             onChange={(e) => handleChange(e.target.value)}
-            aria-label="Markdown 消化筆記"
-            placeholder="寫下你的消化筆記、重點摘錄或行動清單（支援 Markdown）…"
+            aria-label="Markdown 筆記"
+            placeholder="寫下你的閱讀筆記、重點摘錄或行動清單（支援 Markdown）…"
             className="h-full min-h-[220px] w-full resize-y bg-transparent p-3.5 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus-visible:outline-none"
           />
         )}

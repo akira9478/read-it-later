@@ -1,4 +1,4 @@
-name: Deploy Digest Inbox to GitHub Pages
+name: Deploy Read-it-later to GitHub Pages
 
 on:
   push:

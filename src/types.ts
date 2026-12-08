@@ -29,9 +29,9 @@ export interface AppSettings {
   userEmail: string;
 }
 
-export type StatusFilter = 'all_inbox' | 'fresh' | 'overdue' | 'done';
+export type ListView = 'active' | 'done';
 export type TypeFilter = 'all' | ItemType;
-export type SortMode = 'urgency' | 'freshness';
+export type SortMode = 'newest' | 'urgency' | 'freshness';
 
 export interface ToastMessage {
   id: string;

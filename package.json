@@ -1,9 +1,9 @@
 {
-  "name": "digest-inbox",
+  "name": "read-it-later",
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "資訊消化型簡表（Digest Inbox）— 零後端純前端 Read-it-later / Watch-it-later 應用",
+  "description": "Read-it-later — 零後端純前端稍後閱讀與筆記管理應用",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
