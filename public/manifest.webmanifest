@@ -1,0 +1,27 @@
+{
+  "name": "Digest Inbox · 資訊消化型簡表",
+  "short_name": "Digest Inbox",
+  "description": "極低摩擦入庫、資訊保鮮期與簡表展開式消化體驗的零後端 Read-it-later 應用",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  }
+}
