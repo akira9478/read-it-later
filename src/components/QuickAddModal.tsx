@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Globe, Instagram, Link2, StickyNote, X, Youtube } from 'lucide-react';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { parseQuickAddInput } from '../utils/urlParser';
 
 interface QuickAddModalProps {
@@ -11,14 +12,16 @@ interface QuickAddModalProps {
 
 export function QuickAddModal({ open, initialText = '', onClose, onSubmit }: QuickAddModalProps) {
   const [text, setText] = useState(initialText);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const headingId = useId();
+  const textareaId = useId();
+
+  useDialogA11y(open, dialogRef, onClose, inputRef);
 
   useEffect(() => {
     if (open) {
       setText(initialText);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 30);
     }
   }, [open, initialText]);
 
@@ -39,89 +42,101 @@ export function QuickAddModal({ open, initialText = '', onClose, onSubmit }: Qui
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 px-4 pt-[12vh] backdrop-blur-[2px]"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headingId}
+        className="overscroll-contain w-full max-w-lg overflow-hidden rounded-2xl bg-[var(--bg-surface)] text-[var(--text-primary)]"
+        style={{ boxShadow: 'var(--shadow-elevated)' }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+        <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <Link2 className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-sm font-semibold text-slate-900">快速入庫（網址或靈感筆記）</h2>
+            <Link2 className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+            <h2 id={headingId} className="text-balance text-sm font-semibold tracking-[-0.01em]">
+              快速入庫
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-            aria-label="關閉"
+            aria-label="關閉視窗"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <X className="h-4 w-4" />
+            <X className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
         <div className="space-y-3 p-5">
+          <label htmlFor={textareaId} className="sr-only">
+            貼上網址或輸入筆記內容
+          </label>
           <textarea
+            id={textareaId}
             ref={inputRef}
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Escape') {
-                onClose();
-              } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !text.includes('\n'))) {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !text.includes('\n'))) {
                 e.preventDefault();
                 handleSubmit();
               }
             }}
-            placeholder="貼上 YouTube / Instagram / 文章連結（含 IG 分享文案也 OK），或直接輸入純文字筆記…"
-            className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-100"
+            placeholder="貼上 YouTube / Instagram / 文章網址（含 IG 文案也相容），或直接輸入純筆記…"
+            className="w-full resize-none rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-3.5 text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
           />
 
           {preview && (
-            <div className="flex items-start gap-2.5 rounded-xl border border-slate-200/80 bg-slate-50 px-3.5 py-2.5 text-xs">
+            <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/40 px-3.5 py-2.5 text-xs">
               {preview.type === 'youtube' && (
-                <Youtube className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                <Youtube className="mt-0.5 h-4 w-4 shrink-0 text-[#e5484d]" aria-hidden="true" />
               )}
               {preview.type === 'instagram' && (
-                <Instagram className="mt-0.5 h-4 w-4 shrink-0 text-pink-600" />
+                <Instagram className="mt-0.5 h-4 w-4 shrink-0 text-[#e1306c]" aria-hidden="true" />
               )}
               {preview.type === 'article' && (
-                <Globe className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+                <Globe className="mt-0.5 h-4 w-4 shrink-0 text-[var(--text-secondary)]" aria-hidden="true" />
               )}
               {preview.type === 'note' && (
-                <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                <StickyNote className="mt-0.5 h-4 w-4 shrink-0 text-[var(--warning)]" aria-hidden="true" />
               )}
               <div className="min-w-0 flex-1 space-y-0.5">
-                <p className="font-medium text-slate-800">
-                  偵測類型：
+                <p className="font-medium text-[var(--text-primary)]">
                   {preview.type === 'youtube'
-                    ? 'YouTube 影片（入庫後背景自動補抓片名）'
+                    ? 'YouTube 影片（入庫後自動背景補抓片名）'
                     : preview.type === 'instagram'
                       ? 'Instagram 貼文 / Reels'
                       : preview.type === 'article'
-                        ? `網頁文章（${preview.domain}）`
+                        ? `網頁文章 · ${preview.domain}`
                         : '純文字筆記'}
                 </p>
                 {preview.url && (
-                  <p className="truncate font-mono text-[11px] text-slate-500">
-                    乾淨網址：{preview.url}
+                  <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">
+                    {preview.url}
                   </p>
                 )}
               </div>
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-1">
-            <p className="text-[11px] text-slate-400">
-              提示：桌機版任意處直接按 <kbd className="rounded border border-slate-200 bg-slate-100 px-1 py-0.5 font-mono text-[10px] text-slate-600">Ctrl/Cmd + V</kbd> 也可直接入庫
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <p className="text-[11px] text-[var(--text-muted)]">
+              任意處按{' '}
+              <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                Ctrl / ⌘ + V
+              </kbd>{' '}
+              即可直接入庫
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                className="h-9 rounded-lg border border-[var(--border-hairline)] bg-transparent px-3.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
               >
                 取消
               </button>
@@ -129,7 +144,7 @@ export function QuickAddModal({ open, initialText = '', onClose, onSubmit }: Qui
                 type="button"
                 onClick={handleSubmit}
                 disabled={!text.trim()}
-                className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+                className="h-9 rounded-lg bg-[var(--cta-bg)] px-4 text-xs font-semibold text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 立即入庫
               </button>

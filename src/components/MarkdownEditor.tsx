@@ -42,7 +42,6 @@ export function MarkdownEditor({
   const latestItemIdRef = useRef(item.id);
   const lastCommittedRef = useRef(item.content_md);
 
-  // Sync external updates (e.g., after Google Sheet sync) without clobbering active edits
   useEffect(() => {
     if (latestItemIdRef.current !== item.id) {
       latestItemIdRef.current = item.id;
@@ -86,7 +85,9 @@ export function MarkdownEditor({
   const insertMarkdownSnippet = (prefix: string, suffix = '', placeholder = '') => {
     const el = textareaRef.current;
     if (!el) {
-      handleChange(`${value}${value && !value.endsWith('\n') ? '\n' : ''}${prefix}${placeholder}${suffix}`);
+      handleChange(
+        `${value}${value && !value.endsWith('\n') ? '\n' : ''}${prefix}${placeholder}${suffix}`
+      );
       return;
     }
 
@@ -131,131 +132,146 @@ export function MarkdownEditor({
   };
 
   return (
-    <div className="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xs">
-      {/* AI & NotebookLM zero-key shortcut bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50/90 px-3 py-2">
+    <div className="flex flex-col overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] transition-[border-color,box-shadow] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent-soft)]">
+      {/* Zero-API-Key AI & NotebookLM Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 px-3 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={handleChatGPT}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
-            <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+            <Sparkles className="h-3 w-3 text-[#10a37f]" aria-hidden="true" />
             用 ChatGPT 整理
           </button>
           <button
             type="button"
             onClick={handleGemini}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-medium text-indigo-800 transition hover:bg-indigo-100"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
-            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+            <Sparkles className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
             複製指令開 Gemini
           </button>
           <button
             type="button"
             onClick={handleNotebookLM}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-900 transition hover:bg-amber-100"
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
           >
-            <BookOpen className="h-3.5 w-3.5 text-amber-700" />
+            <BookOpen className="h-3 w-3 text-[var(--warning)]" aria-hidden="true" />
             丟進 NotebookLM
           </button>
         </div>
 
-        <span className="text-[11px] font-medium text-slate-400">
+        <span
+          aria-live="polite"
+          className="text-[11px] font-medium text-[var(--text-muted)]"
+        >
           {saveStatus === 'saving' ? '儲存中…' : '已自動儲存'}
         </span>
       </div>
 
-      {/* Markdown toolbar + view mode switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-1.5">
-        <div className="flex items-center gap-0.5 text-slate-600">
+      {/* Formatting Toolbar & Mode Segmented Switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-2.5 py-1.5">
+        <div className="flex items-center gap-0.5 text-[var(--text-muted)]" role="toolbar" aria-label="Markdown 格式工具">
           <button
             type="button"
             onClick={() => insertMarkdownSnippet('## ', '', '重點標題')}
-            className="rounded p-1.5 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="插入標題"
             title="標題 (H2)"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <Heading2 className="h-4 w-4" />
+            <Heading2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => insertMarkdownSnippet('**', '**', '重點文字')}
-            className="rounded p-1.5 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="粗體"
             title="粗體"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <Bold className="h-4 w-4" />
+            <Bold className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => insertMarkdownSnippet('- ', '', '條列重點')}
-            className="rounded p-1.5 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="項目清單"
             title="項目清單"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <List className="h-4 w-4" />
+            <List className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => insertMarkdownSnippet('- [ ] ', '', '待辦行動')}
-            className="rounded p-1.5 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="核取方塊"
             title="核取方塊"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <CheckSquare className="h-4 w-4" />
+            <CheckSquare className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
           <button
             type="button"
             onClick={() => insertMarkdownSnippet('> ', '', '摘錄金句')}
-            className="rounded p-1.5 hover:bg-slate-100 hover:text-slate-900"
+            aria-label="引言"
             title="引言"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
           >
-            <Quote className="h-4 w-4" />
+            <Quote className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div
+          className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-0.5 text-xs"
+          role="group"
+          aria-label="編輯器檢視模式"
+        >
           <button
             type="button"
             onClick={() => setMode('edit')}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+            aria-pressed={mode === 'edit'}
+            className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
               mode === 'edit'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Edit3 className="h-3.5 w-3.5" />
+            <Edit3 className="h-3 w-3" aria-hidden="true" />
             編輯
           </button>
           <button
             type="button"
             onClick={() => setMode('preview')}
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+            aria-pressed={mode === 'preview'}
+            className={`inline-flex h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors ${
               mode === 'preview'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Eye className="h-3.5 w-3.5" />
+            <Eye className="h-3 w-3" aria-hidden="true" />
             預覽
           </button>
           <button
             type="button"
             onClick={() => setMode('split')}
-            className={`hidden sm:inline-flex items-center gap-1 rounded-md px-2 py-1 font-medium transition ${
+            aria-pressed={mode === 'split'}
+            className={`hidden h-6 items-center gap-1 rounded-md px-2 text-[11px] font-medium transition-colors sm:inline-flex ${
               mode === 'split'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-500 hover:text-slate-800'
+                ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
             }`}
           >
-            <Columns2 className="h-3.5 w-3.5" />
+            <Columns2 className="h-3 w-3" aria-hidden="true" />
             並排
           </button>
         </div>
       </div>
 
-      {/* Editor / Preview body */}
+      {/* Editor / Preview Area */}
       <div
         className={
           mode === 'split'
-            ? 'grid min-h-[240px] grid-cols-1 divide-y divide-slate-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0'
+            ? 'grid min-h-[240px] grid-cols-1 divide-y divide-[var(--border-hairline)] sm:grid-cols-2 sm:divide-x sm:divide-y-0'
             : 'min-h-[220px]'
         }
       >
@@ -264,14 +280,15 @@ export function MarkdownEditor({
             ref={textareaRef}
             value={value}
             onChange={(e) => handleChange(e.target.value)}
+            aria-label="Markdown 消化筆記"
             placeholder="寫下你的消化筆記、重點摘錄或行動清單（支援 Markdown）…"
-            className="h-full min-h-[220px] w-full resize-y bg-white p-3.5 font-mono text-sm leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
+            className="h-full min-h-[220px] w-full resize-y bg-transparent p-3.5 font-mono text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus-visible:outline-none"
           />
         )}
 
         {(mode === 'preview' || mode === 'split') && (
           <div
-            className="prose prose-sm prose-slate max-w-none overflow-y-auto bg-slate-50/40 p-4 prose-headings:font-semibold prose-a:text-indigo-600 prose-pre:bg-slate-900"
+            className="prose prose-sm digest-prose max-w-none overflow-y-auto bg-[var(--bg-subtle)]/25 p-4"
             dangerouslySetInnerHTML={{ __html: renderedHtml }}
           />
         )}

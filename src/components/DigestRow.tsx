@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
-  CalendarClock,
+  Calendar,
   Check,
   ChevronDown,
-  ChevronRight,
   FileText,
   Globe,
   Infinity as InfinityIcon,
@@ -40,42 +39,46 @@ interface DigestRowProps {
   onNotify: (text: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
 }
 
-function TypeIcon({ type }: { type: DigestItem['type'] }) {
+function TypeBadge({ type }: { type: DigestItem['type'] }) {
   switch (type) {
     case 'youtube':
       return (
         <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-600"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[#e5484d]"
+          aria-hidden="true"
           title="YouTube 影片"
         >
-          <Youtube className="h-4 w-4" />
+          <Youtube className="h-3.5 w-3.5" />
         </span>
       );
     case 'instagram':
       return (
         <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-pink-50 text-pink-600"
-          title="Instagram 貼文 / Reels"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[#e1306c]"
+          aria-hidden="true"
+          title="Instagram"
         >
-          <Instagram className="h-4 w-4" />
+          <Instagram className="h-3.5 w-3.5" />
         </span>
       );
     case 'article':
       return (
         <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--text-secondary)]"
+          aria-hidden="true"
           title="網頁文章"
         >
-          <Globe className="h-4 w-4" />
+          <Globe className="h-3.5 w-3.5" />
         </span>
       );
     case 'note':
       return (
         <span
-          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[var(--bg-subtle)] text-[var(--warning)]"
+          aria-hidden="true"
           title="純筆記"
         >
-          <StickyNote className="h-4 w-4" />
+          <StickyNote className="h-3.5 w-3.5" />
         </span>
       );
   }
@@ -109,6 +112,11 @@ export function DigestRow({
   onTagClick,
   onNotify,
 }: DigestRowProps) {
+  const drawerId = useId();
+  const titleInputId = useId();
+  const tagInputId = useId();
+  const dateInputId = useId();
+
   const expiry = getExpiryInfo(item.due_at, now);
   const isDone = item.status === 'done';
   const isPermanent = item.due_at === 0;
@@ -164,190 +172,222 @@ export function DigestRow({
   const suggestedTags = allKnownTags
     .filter((t) => !item.tags.includes(t))
     .filter((t) => !tagInput.trim() || t.toLowerCase().includes(tagInput.trim().toLowerCase()))
-    .slice(0, 6);
+    .slice(0, 5);
 
   return (
-    <div
+    <article
       id={`digest-item-${item.id}`}
-      className={`group rounded-xl border bg-white transition-all duration-200 ${
-        isHighlighted
-          ? 'animate-duplicate-highlight border-indigo-400 ring-2 ring-indigo-200'
-          : isExpanded
-            ? 'border-indigo-300 shadow-md shadow-slate-200/60'
-            : 'border-slate-200/90 hover:border-slate-300 hover:shadow-xs'
-      } ${shouldDim ? 'opacity-65 hover:opacity-100' : 'opacity-100'}`}
+      className={`group relative transition-[opacity,background-color] duration-150 ${
+        isHighlighted ? 'animate-duplicate-highlight' : ''
+      } ${
+        isExpanded
+          ? 'bg-[var(--bg-surface)]'
+          : 'bg-transparent hover:bg-[var(--bg-hover)]'
+      } ${shouldDim ? 'opacity-65 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'}`}
     >
-      {/* Compact Row */}
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={onToggleExpand}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            onToggleExpand();
-          }
-        }}
-        className="flex cursor-pointer flex-col gap-2.5 px-3.5 py-3 sm:flex-row sm:items-center sm:gap-3"
-      >
-        {/* Left group: Checkbox + Expand chevron + Type icon + Title + Tags */}
-        <div className="flex min-w-0 flex-1 items-start gap-2.5 sm:items-center">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onToggleStatus();
-            }}
-            title={isDone ? '移回待看清單' : '標記為已消化'}
-            aria-label={isDone ? '移回待看清單' : '標記為已消化'}
-            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition sm:mt-0 ${
+      {/* Compact Row — semantic sibling controls (zero nested interactive elements) */}
+      <div className="flex items-start gap-2 px-3 py-2.5 sm:items-center sm:gap-2.5 sm:px-4 sm:py-3">
+        {/* 1. Completion Checkbox */}
+        <button
+          type="button"
+          onClick={onToggleStatus}
+          aria-pressed={isDone}
+          aria-label={isDone ? `將「${item.title}」移回待看清單` : `將「${item.title}」標記為已消化`}
+          className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-[background-color,color] hover:bg-[var(--bg-active)] sm:mt-0"
+        >
+          <span
+            className={`flex h-[18px] w-[18px] items-center justify-center rounded-full border transition-[background-color,border-color,color,transform] duration-150 ${
               isDone
-                ? 'border-emerald-600 bg-emerald-600 text-white'
-                : 'border-slate-300 bg-white text-transparent hover:border-emerald-500 hover:text-emerald-500'
+                ? 'border-[var(--success)] bg-[var(--success)] text-white'
+                : 'border-[var(--border-strong)] bg-transparent text-transparent group-hover:border-[var(--text-secondary)]'
             }`}
           >
-            <Check className="h-3.5 w-3.5 stroke-[3]" />
-          </button>
+            <Check className="h-3 w-3 stroke-[3]" />
+          </span>
+        </button>
 
-          <TypeIcon type={item.type} />
-
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <h3
-                className={`truncate text-sm font-medium sm:text-[15px] ${
-                  isDone ? 'text-slate-400 line-through' : 'text-slate-900'
+        {/* 2. Primary Expand Trigger (Type + Title + Mobile Meta) */}
+        <div className="flex min-w-0 flex-1 flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onToggleExpand}
+              aria-expanded={isExpanded}
+              aria-controls={drawerId}
+              className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md py-0.5 text-left transition-colors"
+            >
+              <TypeBadge type={item.type} />
+              <span
+                className={`truncate text-[14px] font-medium tracking-[-0.01em] ${
+                  isDone
+                    ? 'text-[var(--text-muted)] line-through'
+                    : 'text-[var(--text-primary)]'
                 }`}
                 title={item.title}
               >
                 {item.title || '未命名項目'}
-              </h3>
-
+              </span>
               {item.content_md.trim() && (
                 <span
-                  className="inline-flex items-center text-slate-400"
+                  className="inline-flex shrink-0 items-center text-[var(--text-faint)]"
                   title="已有 Markdown 筆記"
+                  aria-label="已有筆記"
                 >
                   <FileText className="h-3.5 w-3.5" />
                 </span>
               )}
+            </button>
 
-              {item.tags.map((tag) => (
-                <button
-                  key={tag}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onTagClick(tag);
-                  }}
-                  className="inline-flex items-center rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 transition hover:bg-indigo-50 hover:text-indigo-700"
-                >
-                  #{tag}
-                </button>
-              ))}
-            </div>
-
-            {/* Mobile meta line */}
-            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500 sm:hidden">
-              <span>{item.domain || '純筆記'}</span>
-              <span>·</span>
-              {!isDone ? (
-                <span
-                  className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] ${expiry.badgeClass}`}
-                >
-                  {expiry.label}
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">
-                  ✓ 已消化
-                </span>
-              )}
-            </div>
+            {/* Inline Tags (desktop) */}
+            {item.tags.length > 0 && (
+              <div className="hidden shrink-0 items-center gap-1 md:flex">
+                {item.tags.slice(0, 3).map((tag) => (
+                  <button
+                    key={tag}
+                    type="button"
+                    onClick={() => onTagClick(tag)}
+                    className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  >
+                    #{tag}
+                  </button>
+                ))}
+                {item.tags.length > 3 && (
+                  <span className="tabular-nums text-[11px] text-[var(--text-faint)]">
+                    +{item.tags.length - 3}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
-        </div>
 
-        {/* Right group: Domain · Expiry + Quick Actions */}
-        <div className="flex items-center justify-between gap-2 pl-7 sm:justify-end sm:pl-0">
-          <div className="hidden items-center gap-2 text-xs text-slate-500 sm:flex">
-            <span className="max-w-[140px] truncate text-slate-400">
-              {item.domain || '純筆記'}
-            </span>
-            <span className="text-slate-300">·</span>
+          {/* Mobile secondary metadata line */}
+          <div className="flex flex-wrap items-center gap-1.5 pl-8 text-[11px] text-[var(--text-muted)] sm:hidden">
+            <span className="truncate max-w-[140px]">{item.domain || '純筆記'}</span>
+            <span aria-hidden="true">·</span>
             {!isDone ? (
               <span
-                className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] ${expiry.badgeClass}`}
+                className={`tabular-nums inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] ${expiry.badgeClass}`}
               >
                 {expiry.label}
               </span>
             ) : (
-              <span className="inline-flex shrink-0 items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700">
+              <span className="inline-flex items-center rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-1.5 py-0.5 text-[11px] text-[var(--success)]">
+                ✓ 已消化
+              </span>
+            )}
+            {item.tags.slice(0, 2).map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => onTagClick(tag)}
+                className="rounded-md bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)]"
+              >
+                #{tag}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 3. Right Column: Domain · Expiry + Quiet Row Actions */}
+        <div className="flex shrink-0 items-center gap-2">
+          <div className="hidden items-center gap-2 text-xs text-[var(--text-muted)] sm:flex">
+            <span className="max-w-[120px] truncate text-[12px] text-[var(--text-muted)]">
+              {item.domain || '純筆記'}
+            </span>
+            <span className="text-[var(--text-faint)]" aria-hidden="true">
+              ·
+            </span>
+            {!isDone ? (
+              <span
+                className={`tabular-nums inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] leading-tight ${expiry.badgeClass}`}
+              >
+                {expiry.label}
+              </span>
+            ) : (
+              <span className="inline-flex shrink-0 items-center rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
                 ✓ 已消化
               </span>
             )}
           </div>
 
-          <div
-            className="flex items-center gap-1"
-            onClick={(e) => e.stopPropagation()}
-          >
+          {/* Row Quick Actions */}
+          <div className="flex items-center gap-0.5">
             {!isDone && (
               <>
                 <button
                   type="button"
                   onClick={onExtend7Days}
                   title="從現在起延長 7 天保鮮期"
-                  className="rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-[11px] font-semibold text-slate-600 transition hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                  aria-label={`延長「${item.title}」7 天保鮮期`}
+                  className="tabular-nums inline-flex h-8 min-w-[34px] items-center justify-center rounded-md px-1.5 text-[11px] font-medium text-[var(--text-muted)] transition-[background-color,color] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
                 >
                   +7d
                 </button>
                 <button
                   type="button"
                   onClick={onTogglePermanent}
-                  title={isPermanent ? '取消常駐（改為 7 天保鮮期）' : '設為常駐（永不逾期）'}
-                  className={`inline-flex items-center justify-center rounded-md border px-2 py-1 text-xs font-semibold transition ${
+                  title={isPermanent ? '取消常駐（恢復 7 天）' : '設為常駐（永不逾期）'}
+                  aria-label={isPermanent ? `取消「${item.title}」常駐` : `將「${item.title}」設為常駐`}
+                  aria-pressed={isPermanent}
+                  className={`inline-flex h-8 w-8 items-center justify-center rounded-md transition-[background-color,color] ${
                     isPermanent
-                      ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                      : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <InfinityIcon className="h-3.5 w-3.5" />
                 </button>
               </>
             )}
+
+            {/* Subtle divider separating destructive action */}
+            <span
+              className="mx-0.5 hidden h-3.5 w-px bg-[var(--border-hairline)] sm:inline-block"
+              aria-hidden="true"
+            />
+
             <button
               type="button"
               onClick={onDelete}
               title="刪除項目"
-              className="inline-flex items-center justify-center rounded-md border border-transparent p-1.5 text-slate-400 transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+              aria-label={`刪除「${item.title}」`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-faint)] transition-[background-color,color] hover:bg-[var(--danger-bg)] hover:text-[var(--danger)]"
             >
               <Trash2 className="h-3.5 w-3.5" />
             </button>
+
             <button
               type="button"
               onClick={onToggleExpand}
-              title={isExpanded ? '收合面板' : '展開消化區'}
-              className="inline-flex items-center justify-center rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+              aria-expanded={isExpanded}
+              aria-controls={drawerId}
+              aria-label={isExpanded ? '收合消化面板' : '展開消化面板'}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--text-muted)] transition-[background-color,color,transform] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
             >
-              {isExpanded ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronRight className="h-4 w-4" />
-              )}
+              <ChevronDown
+                className={`h-4 w-4 transition-transform duration-150 ${
+                  isExpanded ? 'rotate-180' : ''
+                }`}
+              />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Accordion Drawer */}
+      {/* Expanded Accordion Drawer */}
       {isExpanded && (
-        <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-4 sm:px-5 sm:py-5">
+        <div
+          id={drawerId}
+          className="border-t border-[var(--border-hairline)] bg-[var(--bg-subtle)]/45 px-4 py-5 sm:px-6 sm:py-6"
+        >
           <div
             className={
               item.type === 'note'
-                ? 'grid grid-cols-1 gap-4'
-                : 'grid grid-cols-1 gap-5 lg:grid-cols-12'
+                ? 'grid grid-cols-1 gap-5'
+                : 'grid grid-cols-1 gap-6 lg:grid-cols-12'
             }
           >
-            {/* Left Column: Media Preview (hidden for note) */}
+            {/* Left Column: Media Preview (hidden automatically for note) */}
             {item.type !== 'note' && (
               <div className="lg:col-span-5">
                 <MediaPreview
@@ -362,80 +402,85 @@ export function DigestRow({
               </div>
             )}
 
-            {/* Right Column: In-place Editing & Markdown Notes */}
+            {/* Right Column: Editorial Inline Title + Metadata Strip + Markdown Editor */}
             <div className={item.type === 'note' ? 'space-y-4' : 'space-y-4 lg:col-span-7'}>
-              {/* Editable Title */}
+              {/* Seamless Editorial Headline Input */}
               <div>
-                <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  標題（點擊直接修改）
+                <label htmlFor={titleInputId} className="sr-only">
+                  標題
                 </label>
                 <input
+                  id={titleInputId}
                   type="text"
                   value={titleDraft}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-base font-semibold text-slate-900 shadow-2xs transition focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
                   placeholder="輸入標題…"
+                  className="w-full rounded-lg border border-transparent bg-transparent px-2 py-1.5 -mx-2 text-lg font-semibold tracking-[-0.02em] text-[var(--text-primary)] transition-[background-color,border-color] hover:border-[var(--border-hairline)] hover:bg-[var(--bg-surface)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
                 />
               </div>
 
-              {/* Tags + Expiry Controls */}
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {/* Tag Editor */}
-                <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                  <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-                    <Tag className="h-3.5 w-3.5" />
-                    標籤
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {item.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-medium text-indigo-700"
-                      >
-                        #{tag}
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveTag(tag)}
-                          className="rounded-full p-0.5 hover:bg-indigo-200/70"
-                          aria-label={`移除標籤 ${tag}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
-                    <div className="inline-flex items-center gap-1">
-                      <input
-                        type="text"
-                        value={tagInput}
-                        onChange={(e) => setTagInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ',') {
-                            e.preventDefault();
-                            handleAddTag(tagInput);
-                          }
-                        }}
-                        placeholder="新增標籤…"
-                        className="w-24 rounded-md border border-slate-200 px-2 py-0.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-indigo-400 focus:outline-none"
-                      />
+              {/* Clean Whitespace-Grouped Metadata Bar (Tags + Expiry) */}
+              <div className="flex flex-col gap-3 border-y border-[var(--border-hairline)] py-3 sm:flex-row sm:items-start sm:justify-between">
+                {/* Tags */}
+                <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                  <Tag
+                    className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]"
+                    aria-hidden="true"
+                  />
+                  {item.tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--text-primary)]"
+                    >
+                      #{tag}
                       <button
                         type="button"
-                        onClick={() => handleAddTag(tagInput)}
-                        className="rounded-md bg-slate-100 p-1 text-slate-600 hover:bg-indigo-100 hover:text-indigo-700"
-                        title="加入標籤"
+                        onClick={() => handleRemoveTag(tag)}
+                        aria-label={`移除標籤 ${tag}`}
+                        className="rounded p-0.5 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
                       >
-                        <Plus className="h-3.5 w-3.5" />
+                        <X className="h-3 w-3" />
                       </button>
-                    </div>
+                    </span>
+                  ))}
+
+                  <div className="inline-flex items-center gap-1">
+                    <label htmlFor={tagInputId} className="sr-only">
+                      新增標籤
+                    </label>
+                    <input
+                      id={tagInputId}
+                      type="text"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ',') {
+                          e.preventDefault();
+                          handleAddTag(tagInput);
+                        }
+                      }}
+                      placeholder="新增標籤…"
+                      className="h-7 w-24 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleAddTag(tagInput)}
+                      aria-label="加入標籤"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                    </button>
                   </div>
+
                   {suggestedTags.length > 0 && (
-                    <div className="mt-2 flex flex-wrap items-center gap-1 border-t border-slate-100 pt-2">
-                      <span className="text-[11px] text-slate-400">常用：</span>
+                    <div className="flex w-full flex-wrap items-center gap-1 pt-1">
+                      <span className="text-[11px] text-[var(--text-faint)]">建議：</span>
                       {suggestedTags.map((tag) => (
                         <button
                           key={tag}
                           type="button"
                           onClick={() => handleAddTag(tag)}
-                          className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
+                          className="rounded-md px-1.5 py-0.5 text-[11px] text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
                         >
                           +{tag}
                         </button>
@@ -444,46 +489,47 @@ export function DigestRow({
                   )}
                 </div>
 
-                {/* Expiry Controller */}
-                <div className="rounded-lg border border-slate-200/80 bg-white p-3">
-                  <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-500">
-                    <span className="inline-flex items-center gap-1.5">
-                      <CalendarClock className="h-3.5 w-3.5" />
-                      保鮮期限
-                    </span>
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] ${expiry.badgeClass}`}
-                    >
-                      {expiry.label}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={onExtend7Days}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                    >
-                      +7 天
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onSetCustomDueAt(Date.now() + 14 * DAY_MS)}
-                      className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700"
-                    >
-                      +14 天
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onTogglePermanent}
-                      className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                        isPermanent
-                          ? 'border-indigo-300 bg-indigo-50 text-indigo-700'
-                          : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700'
-                      }`}
-                    >
-                      {isPermanent ? '取消常駐' : '設為常駐'}
-                    </button>
+                {/* Expiry Controls */}
+                <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                  <span
+                    className={`tabular-nums inline-flex items-center rounded-md border px-2 py-1 text-[11px] ${expiry.badgeClass}`}
+                  >
+                    {expiry.label}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onExtend7Days}
+                    className="tabular-nums h-7 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  >
+                    +7 天
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetCustomDueAt(Date.now() + 14 * DAY_MS)}
+                    className="tabular-nums h-7 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  >
+                    +14 天
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onTogglePermanent}
+                    aria-pressed={isPermanent}
+                    className={`h-7 rounded-md border px-2 text-xs font-medium transition-colors ${
+                      isPermanent
+                        ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    {isPermanent ? '取消常駐' : '常駐'}
+                  </button>
+                  <label htmlFor={dateInputId} className="relative inline-flex items-center">
+                    <span className="sr-only">自訂到期日</span>
+                    <Calendar
+                      className="pointer-events-none absolute left-2 h-3 w-3 text-[var(--text-faint)]"
+                      aria-hidden="true"
+                    />
                     <input
+                      id={dateInputId}
                       type="date"
                       value={formatDateInputValue(item.due_at)}
                       onChange={(e) => {
@@ -493,10 +539,9 @@ export function DigestRow({
                           onSetCustomDueAt(picked);
                         }
                       }}
-                      className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 focus:border-indigo-400 focus:outline-none"
-                      aria-label="自訂到期日"
+                      className="tabular-nums h-7 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] pl-6 pr-2 text-xs text-[var(--text-secondary)]"
                     />
-                  </div>
+                  </label>
                 </div>
               </div>
 
@@ -511,6 +556,6 @@ export function DigestRow({
           </div>
         </div>
       )}
-    </div>
+    </article>
   );
 }

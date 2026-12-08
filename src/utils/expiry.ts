@@ -21,7 +21,8 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       isOverdue: false,
       daysLeft: null,
       daysOverdue: 0,
-      badgeClass: 'bg-slate-100 text-slate-700 border-slate-200',
+      badgeClass:
+        'border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-secondary)]',
     };
   }
 
@@ -35,7 +36,8 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       isOverdue: true,
       daysLeft: -daysOverdue,
       daysOverdue,
-      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200 font-medium',
+      badgeClass:
+        'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)] font-medium',
     };
   }
 
@@ -46,7 +48,8 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       isOverdue: false,
       daysLeft: 0,
       daysOverdue: 0,
-      badgeClass: 'bg-rose-100 text-rose-800 border-rose-300 font-medium',
+      badgeClass:
+        'border-[var(--danger-border)] bg-[var(--danger-bg)] text-[var(--danger)] font-semibold',
     };
   }
 
@@ -59,7 +62,8 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
       isOverdue: false,
       daysLeft,
       daysOverdue: 0,
-      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200 font-medium',
+      badgeClass:
+        'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] font-medium',
     };
   }
 
@@ -69,7 +73,8 @@ export function getExpiryInfo(dueAt: number, now = Date.now()): ExpiryBadgeInfo 
     isOverdue: false,
     daysLeft,
     daysOverdue: 0,
-    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+    badgeClass:
+      'border-[var(--border-hairline)] bg-transparent text-[var(--text-muted)]',
   };
 }
 
@@ -91,14 +96,12 @@ export function sortDigestItems(
     const bOverdue = isItemOverdue(b, now);
 
     if (mode === 'urgency') {
-      // 緊迫度優先：快到期 / 已逾期置頂；常駐 (due_at === 0) 排在有期限之後
       const aKey = a.due_at === 0 ? Number.MAX_SAFE_INTEGER : a.due_at;
       const bKey = b.due_at === 0 ? Number.MAX_SAFE_INTEGER : b.due_at;
       if (aKey !== bKey) return aKey - bKey;
       return b.created_at - a.created_at;
     }
 
-    // 新鮮度優先：保鮮期內 & 常駐依最新建立置頂，已逾期沉底
     if (aOverdue !== bOverdue) {
       return aOverdue ? 1 : -1;
     }

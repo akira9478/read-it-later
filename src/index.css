@@ -1,42 +1,215 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
+:root {
+  color-scheme: light;
+  --bg-canvas: #fafafa;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f4f4f5;
+  --bg-hover: rgba(0, 0, 0, 0.028);
+  --bg-active: rgba(0, 0, 0, 0.05);
+  --border-hairline: rgba(0, 0, 0, 0.08);
+  --border-strong: rgba(0, 0, 0, 0.16);
+  --text-primary: #171717;
+  --text-secondary: #525252;
+  --text-muted: #737373;
+  --text-faint: #a3a3a3;
+  --accent: #0070f3;
+  --accent-soft: rgba(0, 112, 243, 0.1);
+  --cta-bg: #171717;
+  --cta-bg-hover: #2e2e2e;
+  --cta-text: #ffffff;
+  --danger: #e5484d;
+  --danger-bg: rgba(229, 72, 77, 0.09);
+  --danger-border: rgba(229, 72, 77, 0.24);
+  --warning: #b45309;
+  --warning-bg: rgba(245, 158, 11, 0.11);
+  --warning-border: rgba(245, 158, 11, 0.28);
+  --success: #15803d;
+  --success-bg: rgba(34, 197, 94, 0.1);
+  --success-border: rgba(34, 197, 94, 0.26);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 0 0 1px var(--border-hairline);
+  --shadow-elevated: 0 12px 32px -8px rgba(0, 0, 0, 0.12), 0 0 0 1px var(--border-hairline);
+}
+
+.dark {
+  color-scheme: dark;
+  --bg-canvas: #0a0a0a;
+  --bg-surface: #111111;
+  --bg-subtle: #18181b;
+  --bg-hover: rgba(255, 255, 255, 0.04);
+  --bg-active: rgba(255, 255, 255, 0.075);
+  --border-hairline: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --text-primary: #ededed;
+  --text-secondary: #a1a1aa;
+  --text-muted: #888888;
+  --text-faint: #52525b;
+  --accent: #3291ff;
+  --accent-soft: rgba(50, 145, 255, 0.16);
+  --cta-bg: #ededed;
+  --cta-bg-hover: #ffffff;
+  --cta-text: #0a0a0a;
+  --danger: #ff6166;
+  --danger-bg: rgba(255, 97, 102, 0.13);
+  --danger-border: rgba(255, 97, 102, 0.3);
+  --warning: #fbbf24;
+  --warning-bg: rgba(251, 191, 36, 0.13);
+  --warning-border: rgba(251, 191, 36, 0.3);
+  --success: #4ade80;
+  --success-bg: rgba(74, 222, 128, 0.12);
+  --success-border: rgba(74, 222, 128, 0.28);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px var(--border-hairline);
+  --shadow-elevated: 0 20px 44px -10px rgba(0, 0, 0, 0.7), 0 0 0 1px var(--border-strong);
+}
+
 @layer base {
   html {
     font-family:
+      "Geist",
       "Inter",
       "Noto Sans TC",
       -apple-system,
       BlinkMacSystemFont,
       "Segoe UI",
       Roboto,
-      "Helvetica Neue",
       sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
   }
+
+  /* Vercel Web Interface Guidelines: suppress rubber-band only on fine-pointer desktop */
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    overflow-x: clip;
+  }
+
+  /* Eliminate 300ms double-tap zoom delay on interactive elements */
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  summary,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Consistent high-contrast keyboard focus ring via :focus-visible */
+  :where(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--text-primary);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.overscroll-contain {
+  overscroll-behavior: contain;
 }
 
 @keyframes duplicate-pulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.55);
-    background-color: rgba(238, 242, 255, 0.95);
+    box-shadow: 0 0 0 0 rgba(0, 112, 243, 0.45);
+    background-color: var(--accent-soft);
   }
-  60% {
-    box-shadow: 0 0 0 8px rgba(99, 102, 241, 0);
-    background-color: rgba(238, 242, 255, 0.65);
+  70% {
+    box-shadow: 0 0 0 6px rgba(0, 112, 243, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(99, 102, 241, 0);
+    box-shadow: 0 0 0 0 rgba(0, 112, 243, 0);
   }
 }
 
 .animate-duplicate-highlight {
-  animation: duplicate-pulse 1.5s ease-out 2;
+  animation: duplicate-pulse 1.2s ease-out 2;
 }
 
-/* Ensure Instagram embeds stay neatly contained */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Keep Instagram embeds neatly contained */
 .instagram-embed-wrapper iframe.instagram-media {
   margin: 0 auto !important;
   min-width: 100% !important;
   max-width: 100% !important;
-  border-radius: 0.75rem !important;
+  border-radius: 0.625rem !important;
+}
+
+/* Clean Markdown Prose aligned with light/dark tokens */
+.digest-prose {
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  line-height: 1.7;
+}
+
+.digest-prose h1,
+.digest-prose h2,
+.digest-prose h3,
+.digest-prose h4 {
+  color: var(--text-primary);
+  text-wrap: balance;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.digest-prose a {
+  color: var(--accent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.digest-prose code {
+  background-color: var(--bg-subtle);
+  color: var(--text-primary);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  font-size: 0.8125em;
+}
+
+.digest-prose pre {
+  background-color: #111111;
+  color: #ededed;
+  border: 1px solid var(--border-hairline);
+  border-radius: 0.625rem;
+}
+
+.digest-prose pre code {
+  background-color: transparent;
+  color: inherit;
+  padding: 0;
+}
+
+.digest-prose blockquote {
+  border-left-color: var(--border-strong);
+  color: var(--text-secondary);
+}
+
+.digest-prose hr {
+  border-color: var(--border-hairline);
 }
