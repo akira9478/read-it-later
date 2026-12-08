@@ -58,6 +58,7 @@ import type {
   TypeFilter,
 } from './types';
 import { DAY_MS, sortDigestItems } from './utils/expiry';
+import { parsePairingHash } from './utils/pairing';
 import {
   cleanUrl,
   detectItemType,
@@ -113,6 +114,7 @@ export function App() {
   const [now, setNow] = useState(() => Date.now());
 
   const handledUrlAddRef = useRef(false);
+  const handledPairRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
   const autoSyncTimerRef = useRef<number | null>(null);
 
@@ -458,7 +460,46 @@ export function App() {
     let active = true;
 
     async function bootstrap() {
-      // 1. Handle Supabase OAuth PKCE (?code=...) or Magic Link (#access_token=...) callback first
+      // 1. Handle #pair=... cross-device pairing link (never hits server logs)
+      if (!handledPairRef.current) {
+        const pair = parsePairingHash(window.location.hash);
+        if (pair) {
+          handledPairRef.current = true;
+          window.history.replaceState(
+            {},
+            '',
+            `${window.location.pathname}${window.location.search}`
+          );
+
+          const patch: Partial<Omit<AppSettings, 'id'>> = {
+            syncProvider: pair.provider,
+            ...(typeof pair.autoSync === 'boolean' ? { autoSync: pair.autoSync } : {}),
+            ...(pair.githubToken ? { githubToken: pair.githubToken } : {}),
+            ...(pair.gistId ? { gistId: pair.gistId } : {}),
+            ...(pair.supabaseUrl ? { supabaseUrl: pair.supabaseUrl } : {}),
+            ...(pair.supabaseAnonKey ? { supabaseAnonKey: pair.supabaseAnonKey } : {}),
+            ...(pair.googleClientId ? { googleClientId: pair.googleClientId } : {}),
+            ...(pair.spreadsheetId ? { spreadsheetId: pair.spreadsheetId } : {}),
+          };
+
+          await updateSettings(patch);
+          await refreshFromDb();
+          if (!active) return;
+          setIsLoaded(true);
+
+          if (pair.provider === 'gist' && pair.githubToken) {
+            setGistAuthError(false);
+            notify('已套用跨裝置配對設定，正在同步 GitHub Gist…', 'info');
+            await runProviderSync('gist', { explicitGistToken: pair.githubToken, silent: false });
+          } else {
+            setCloudSyncOpen(true);
+            notify('已套用配對設定，請點擊登入按鈕完成雲端連線', 'success');
+          }
+          return;
+        }
+      }
+
+      // 2. Handle Supabase OAuth PKCE (?code=...) or Magic Link (#access_token=...) callback
       const callbackResult = await handleSupabaseAuthCallback();
       if (!active) return;
 
@@ -476,13 +517,25 @@ export function App() {
         return;
       }
 
+      // 3. Handle /?add=... and Android PWA Web Share Target (?title=...&text=...&url=...)
       if (!handledUrlAddRef.current) {
         handledUrlAddRef.current = true;
         const params = new URLSearchParams(window.location.search);
-        const addPayload =
-          params.get('add') || params.get('url') || params.get('text') || '';
+        const rawAdd = (params.get('add') || '').trim();
+        const rawUrl = (params.get('url') || '').trim();
+        const rawText = (params.get('text') || '').trim();
+        const rawTitle = (params.get('title') || '').trim();
 
-        if (addPayload.trim()) {
+        let addPayload = rawAdd;
+        if (!addPayload && (rawUrl || rawText || rawTitle)) {
+          const parts: string[] = [];
+          if (rawTitle && !rawText.includes(rawTitle)) parts.push(rawTitle);
+          if (rawText) parts.push(rawText);
+          if (rawUrl && !rawText.includes(rawUrl)) parts.push(rawUrl);
+          addPayload = parts.join(' ').trim();
+        }
+
+        if (addPayload) {
           params.delete('add');
           params.delete('url');
           params.delete('text');

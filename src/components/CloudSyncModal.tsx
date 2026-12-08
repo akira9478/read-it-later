@@ -11,9 +11,11 @@ import {
   FileSpreadsheet,
   Github,
   HelpCircle,
+  Link2,
   LogOut,
   Mail,
   RefreshCw,
+  Smartphone,
   Upload,
   X,
 } from 'lucide-react';
@@ -22,6 +24,7 @@ import { GITHUB_CREATE_TOKEN_URL } from '../services/gistSync';
 import { SUPABASE_SETUP_SQL, type SupabaseOAuthProvider } from '../services/supabaseSync';
 import type { AppSettings, SyncProvider } from '../types';
 import { copyToClipboard } from '../utils/aiShortcuts';
+import { buildPairingPayload, createPairingLink } from '../utils/pairing';
 
 interface CloudSyncModalProps {
   open: boolean;
@@ -134,6 +137,32 @@ export function CloudSyncModal({
     if (!silent) {
       onNotify('雲端同步設定已儲存', 'success');
     }
+  };
+
+  const pairingPayload = buildPairingPayload(syncProvider, {
+    autoSync,
+    githubToken,
+    gistId: settings.gistId,
+    supabaseUrl,
+    supabaseAnonKey,
+    googleClientId,
+    spreadsheetId: settings.spreadsheetId,
+  });
+
+  const handleCopyPairingLink = async () => {
+    if (!pairingPayload) {
+      onNotify('請先填好目前分頁的雲端設定，才能產生配對連結', 'warning');
+      return;
+    }
+    const baseUrl = `${window.location.origin}${window.location.pathname}`;
+    const link = createPairingLink(baseUrl, pairingPayload);
+    const ok = await copyToClipboard(link);
+    onNotify(
+      ok
+        ? '已複製跨裝置配對連結！傳給手機開啟即自動套用（開啟後建議刪除對話訊息）'
+        : '複製配對連結失敗',
+      ok ? 'success' : 'warning'
+    );
   };
 
   const providerTabs: Array<{
@@ -711,6 +740,36 @@ export function CloudSyncModal({
               />
               <span>資料變更後自動背景同步至目前選用的雲端服務（3 秒節流）</span>
             </label>
+          </section>
+
+          {/* Cross-Device Pairing Link */}
+          <section className="space-y-3 py-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
+                跨裝置配對連結（電腦傳手機）
+              </h3>
+              <button
+                type="button"
+                disabled={!pairingPayload}
+                onClick={() => void handleCopyPairingLink()}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] hover:bg-[var(--cta-bg-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                複製目前分頁配對連結
+              </button>
+            </div>
+            <p className="text-xs leading-relaxed text-[var(--text-muted)]">
+              將目前選取的{' '}
+              <strong className="font-medium text-[var(--text-primary)]">
+                {syncProvider === 'gist'
+                  ? 'GitHub Gist（含 Token）'
+                  : syncProvider === 'supabase'
+                    ? 'Supabase（URL 與 Key）'
+                    : 'Google Sheets（Client ID）'}
+              </strong>{' '}
+              封裝成 <code className="rounded bg-[var(--bg-subtle)] px-1">#pair=...</code> 連結。手機點開後會自動套用設定、立即清除網址列並開始同步（<code>#</code> 後方內容不會傳送到伺服器；配對完成後建議刪除傳送訊息）。
+            </p>
           </section>
 
           {/* Local JSON Backup */}

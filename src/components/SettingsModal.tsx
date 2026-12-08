@@ -144,12 +144,22 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* 2. Mobile Shortcut & Bookmarklet */}
+          {/* 2. Mobile Quick Add (Android PWA Share Target & iOS Shortcut) */}
           <section className="space-y-3 py-5">
             <h3 className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
               <Smartphone className="h-3.5 w-3.5" aria-hidden="true" />
-              手機捷徑與書籤小工具
+              手機快速加入（Android / iOS）
             </h3>
+
+            <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] p-3 text-xs leading-relaxed text-[var(--text-secondary)]">
+              <p className="font-semibold text-[var(--text-primary)]">
+                Android 用戶推薦：免設捷徑，直接安裝 PWA
+              </p>
+              <p className="mt-1">
+                在 Android Chrome 開啟本頁後，點右上選單 →「<strong>安裝應用程式 / 加到主畫面</strong>」。安裝後系統會自動把 Read-it-later 註冊進原生「<strong>分享</strong>」選單，在 YouTube / IG / FB / 瀏覽器按分享即可一鍵加入！
+              </p>
+            </div>
+
             <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] px-3.5 py-2">
               <code className="truncate font-mono text-[11px] text-[var(--text-secondary)]">
                 {shortcutTemplate}
@@ -168,7 +178,7 @@ export function SettingsModal({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[11px] text-[var(--text-muted)]">
-                iOS 捷徑可使用「打開 URL」並將分享連結編碼接在 <code>?add=</code> 後方。
+                iOS 捷徑、Android Tasker / HTTP Shortcuts 或桌機書籤列皆可使用上方 <code>?add=</code> 網址。
               </p>
               <a
                 href={bookmarkletCode}

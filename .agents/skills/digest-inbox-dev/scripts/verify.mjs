@@ -60,6 +60,7 @@ step('4/4 驗證網址清洗、FB Reels、提醒樣式、排序與 LWW 合併核
 const urlParser = await import(pathToFileURL(resolve(rootDir, 'src/utils/urlParser.ts')).href);
 const expiry = await import(pathToFileURL(resolve(rootDir, 'src/utils/expiry.ts')).href);
 const syncMerge = await import(pathToFileURL(resolve(rootDir, 'src/services/syncMerge.ts')).href);
+const pairing = await import(pathToFileURL(resolve(rootDir, 'src/utils/pairing.ts')).href);
 
 // IG share text with Chinese caption & tracking params
 const ig = urlParser.parseQuickAddInput(
@@ -165,5 +166,24 @@ assert.equal(merged.find((i) => i.id === '1').title, 'Local Newer');
 assert.equal(merged.find((i) => i.id === '2').title, 'Remote Newer');
 assert.equal('sync_state' in syncMerge.toCloudRecord(merged[0]), false);
 
-console.log('✓ 核心邏輯與 LWW 同步測試全部通過');
+// Cross-device #pair link round-trip
+const pairPayload = pairing.buildPairingPayload('gist', {
+  autoSync: true,
+  githubToken: 'ghp_test_token_12345',
+  gistId: 'abc123gist',
+  supabaseUrl: '',
+  supabaseAnonKey: '',
+  googleClientId: '',
+  spreadsheetId: '',
+});
+assert.ok(pairPayload);
+const pairLink = pairing.createPairingLink('https://akira9478.github.io/read-it-later/', pairPayload);
+assert.ok(pairLink.includes('#pair='));
+assert.ok(!pairLink.includes('?pair='));
+const decodedPair = pairing.parsePairingHash(new URL(pairLink).hash);
+assert.equal(decodedPair.provider, 'gist');
+assert.equal(decodedPair.githubToken, 'ghp_test_token_12345');
+assert.equal(decodedPair.gistId, 'abc123gist');
+
+console.log('✓ 核心邏輯、LWW 同步與跨裝置配對測試全部通過');
 console.log('\n✅ Read-it-later 驗證全部通過，可安全發佈至 GitHub Pages！');
