@@ -1,69 +1,76 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   color-scheme: light;
-  /* Omnivore / Admin Dashboard Palette */
   --bg-canvas: #ffffff;
-  --bg-sidebar: #f7f8fa;
+  --bg-sidebar: #f3f5f8;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f3f5;
-  --bg-hover: #f3f4f6;
-  --bg-selected: #eef2ff;
-  --bg-active: #e5e7eb;
-  --border-hairline: #e5e7eb;
-  --border-strong: #d1d5db;
-  --text-primary: #111827;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
-  --text-faint: #9ca3af;
+  --bg-subtle: #eef1f5;
+  --bg-hover: #f1f5f9;
+  --bg-selected: #e8f0fe;
+  --bg-active: #e2e8f0;
+  --border-hairline: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --text-faint: #94a3b8;
   --accent: #2563eb;
-  --accent-soft: rgba(37, 99, 235, 0.1);
-  --cta-bg: #111827;
-  --cta-bg-hover: #1f2937;
+  --accent-soft: rgba(37, 99, 235, 0.12);
+  --cta-bg: #0f172a;
+  --cta-bg-hover: #1e293b;
   --cta-text: #ffffff;
   --danger: #dc2626;
   --danger-bg: rgba(220, 38, 38, 0.08);
-  --danger-border: rgba(220, 38, 38, 0.25);
+  --danger-border: rgba(220, 38, 38, 0.28);
   --warning: #d97706;
-  --warning-bg: rgba(217, 119, 6, 0.1);
-  --warning-border: rgba(217, 119, 6, 0.26);
+  --warning-bg: rgba(217, 119, 6, 0.11);
+  --warning-border: rgba(217, 119, 6, 0.28);
   --success: #16a34a;
-  --success-bg: rgba(22, 163, 74, 0.09);
-  --success-border: rgba(22, 163, 74, 0.25);
-  --shadow-elevated: 0 14px 36px -8px rgba(15, 23, 42, 0.16), 0 0 0 1px var(--border-hairline);
+  --success-bg: rgba(22, 163, 74, 0.1);
+  --success-border: rgba(22, 163, 74, 0.28);
+  --shadow-elevated: 0 16px 38px -8px rgba(15, 23, 42, 0.18), 0 0 0 1px var(--border-hairline);
 }
 
 .dark {
   color-scheme: dark;
-  --bg-canvas: #0f1115;
-  --bg-sidebar: #14171d;
-  --bg-surface: #14171d;
-  --bg-subtle: #1c2028;
-  --bg-hover: rgba(255, 255, 255, 0.04);
-  --bg-selected: rgba(59, 130, 246, 0.14);
-  --bg-active: rgba(255, 255, 255, 0.09);
-  --border-hairline: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text-primary: #f3f4f6;
-  --text-secondary: #d1d5db;
-  --text-muted: #9ca3af;
-  --text-faint: #6b7280;
+  --bg-canvas: #090c12;
+  --bg-sidebar: #0f141e;
+  --bg-surface: #121824;
+  --bg-subtle: #1a2233;
+  --bg-hover: #1a2334;
+  --bg-selected: rgba(59, 130, 246, 0.2);
+  --bg-active: #243047;
+  --border-hairline: #232d40;
+  --border-strong: #34425c;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
   --accent: #60a5fa;
-  --accent-soft: rgba(96, 165, 250, 0.16);
-  --cta-bg: #f3f4f6;
-  --cta-bg-hover: #ffffff;
-  --cta-text: #111827;
+  --accent-soft: rgba(96, 165, 250, 0.2);
+  --cta-bg: #3b82f6;
+  --cta-bg-hover: #2563eb;
+  --cta-text: #ffffff;
   --danger: #f87171;
-  --danger-bg: rgba(248, 113, 113, 0.13);
-  --danger-border: rgba(248, 113, 113, 0.32);
+  --danger-bg: rgba(248, 113, 113, 0.16);
+  --danger-border: rgba(248, 113, 113, 0.4);
   --warning: #fbbf24;
-  --warning-bg: rgba(251, 191, 36, 0.13);
-  --warning-border: rgba(251, 191, 36, 0.3);
+  --warning-bg: rgba(251, 191, 36, 0.16);
+  --warning-border: rgba(251, 191, 36, 0.36);
   --success: #4ade80;
-  --success-bg: rgba(74, 222, 128, 0.12);
-  --success-border: rgba(74, 222, 128, 0.28);
-  --shadow-elevated: 0 20px 44px -10px rgba(0, 0, 0, 0.72), 0 0 0 1px var(--border-strong);
+  --success-bg: rgba(74, 222, 128, 0.15);
+  --success-border: rgba(74, 222, 128, 0.35);
+  --shadow-elevated: 0 22px 48px -10px rgba(0, 0, 0, 0.8), 0 0 0 1px var(--border-strong);
+}
+
+/* Disable transitions for 1 frame while switching theme to eliminate flicker */
+.theme-switching *,
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
 }
 
 @layer base {
@@ -187,8 +194,8 @@
 }
 
 .digest-prose pre {
-  background-color: #111827;
-  color: #f3f4f6;
+  background-color: #090c12;
+  color: #f8fafc;
   border: 1px solid var(--border-hairline);
   border-radius: 0.5rem;
 }

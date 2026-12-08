@@ -19,10 +19,10 @@
     <script>
       (function () {
         try {
-          var pref = localStorage.getItem('read_it_later_theme') || 'system';
+          var pref = localStorage.getItem('read_it_later_theme');
           var dark =
             pref === 'dark' ||
-            (pref === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            (!pref && window.matchMedia('(prefers-color-scheme: dark)').matches);
           if (dark) document.documentElement.classList.add('dark');
         } catch (e) {}
       })();

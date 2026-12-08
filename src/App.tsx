@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
-  ClipboardPaste,
-  FilePlus2,
   Menu,
+  Moon,
+  Plus,
   Search,
   Sparkles,
+  Sun,
   X,
+  Zap,
 } from 'lucide-react';
+import { AddItemModal, type CreateItemPayload } from './components/AddItemModal';
 import { ItemDetailPane } from './components/ItemDetailPane';
 import { ItemRow } from './components/ItemRow';
-import { QuickAddModal } from './components/QuickAddModal';
 import { SettingsModal } from './components/SettingsModal';
 import { Sidebar, type TagCount } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
@@ -54,7 +56,7 @@ const TYPE_LABELS: Record<Exclude<TypeFilter, 'all'>, string> = {
 };
 
 export function App() {
-  const { preference: themePref, cycleTheme } = useTheme();
+  const { theme, toggleTheme } = useTheme();
   const searchInputId = useId();
   const sortSelectId = useId();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -64,7 +66,6 @@ export function App() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [isLoaded, setIsLoaded] = useState(false);
 
-  // Single flat list view (active vs done) + type/tag filters
   const [listView, setListView] = useState<ListView>('active');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -75,7 +76,8 @@ export function App() {
   const [detailFullWidth, setDetailFullWidth] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalNotice, setAddModalNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [isGoogleSignedIn, setIsGoogleSignedIn] = useState<boolean>(
@@ -204,12 +206,112 @@ export function App() {
 
       notify(
         newItem.type === 'youtube'
-          ? `已加入 ${typeLabel}，正在背景補抓片名…`
-          : `已加入 ${typeLabel}`,
+          ? `已快速加入 ${typeLabel}，正在背景補抓片名…`
+          : `已快速加入 ${typeLabel}`,
         'success'
       );
 
       if (parsed.needsYoutubeOEmbed && newItem.url) {
+        void fetchYouTubeOEmbedTitle(newItem.url).then(async (realTitle) => {
+          if (!realTitle) return;
+          await patchItem(newItem.id, { title: realTitle });
+          await refreshFromDb();
+        });
+      }
+    },
+    [notify, refreshFromDb, triggerHighlight]
+  );
+
+  const handleStructuredAdd = useCallback(
+    async (payload: CreateItemPayload) => {
+      const timestamp = Date.now();
+
+      if (payload.mode === 'note') {
+        const cleanBody = payload.contentMd.trim();
+        const fallbackTitle = cleanBody.replace(/\s+/g, ' ').slice(0, 40);
+        const finalTitle =
+          payload.title ||
+          (cleanBody.length > 40 ? `${fallbackTitle}…` : fallbackTitle) ||
+          '未命名筆記';
+
+        const newItem: DigestItem = {
+          id: createUuid(),
+          type: 'note',
+          title: finalTitle,
+          url: '',
+          domain: '',
+          content_md: payload.contentMd,
+          tags: payload.tags,
+          status: 'inbox',
+          due_at: payload.dueAt,
+          created_at: timestamp,
+          updated_at: timestamp,
+          deleted: false,
+          sync_state: 'dirty',
+        };
+
+        await createItem(newItem);
+        await refreshFromDb();
+        setListView('active');
+        setTypeFilter('all');
+        setSelectedTag(null);
+        setSearchQuery('');
+        setSelectedId(newItem.id);
+        triggerHighlight(newItem.id);
+        notify('已新增純筆記', 'success');
+        return;
+      }
+
+      const parsed = parseQuickAddInput(payload.urlInput, timestamp);
+
+      if (parsed.url) {
+        const duplicate = await findDuplicateByUrl(parsed.url);
+        if (duplicate) {
+          setListView(duplicate.status === 'done' ? 'done' : 'active');
+          setTypeFilter('all');
+          setSelectedTag(null);
+          setSearchQuery('');
+          setSelectedId(duplicate.id);
+          triggerHighlight(duplicate.id);
+          notify('此網址已在列表中，已為您定位該項目', 'warning');
+          return;
+        }
+      }
+
+      const finalTitle = payload.title || parsed.title;
+      const finalContent = payload.contentMd.trim() ? payload.contentMd : parsed.content_md;
+
+      const newItem: DigestItem = {
+        id: createUuid(),
+        type: parsed.type,
+        title: finalTitle,
+        url: parsed.url,
+        domain: parsed.domain,
+        content_md: finalContent,
+        tags: payload.tags,
+        status: 'inbox',
+        due_at: payload.dueAt,
+        created_at: timestamp,
+        updated_at: timestamp,
+        deleted: false,
+        sync_state: 'dirty',
+      };
+
+      await createItem(newItem);
+      await refreshFromDb();
+      setListView('active');
+      setTypeFilter('all');
+      setSelectedTag(null);
+      setSearchQuery('');
+      triggerHighlight(newItem.id);
+
+      const shouldFetchYoutubeTitle = !payload.title && parsed.needsYoutubeOEmbed && Boolean(newItem.url);
+      notify(
+        shouldFetchYoutubeTitle ? '已新增 YouTube 影片，正在背景補抓片名…' : '已新增至列表',
+        'success'
+      );
+
+      if (shouldFetchYoutubeTitle) {
         void fetchYouTubeOEmbedTitle(newItem.url).then(async (realTitle) => {
           if (!realTitle) return;
           await patchItem(newItem.id, { title: realTitle });
@@ -291,7 +393,7 @@ export function App() {
     };
   }, [handleQuickAdd, refreshFromDb, runGoogleSync]);
 
-  // Refresh expiry style indicators every minute
+  // Refresh expiry styles every minute
   useEffect(() => {
     const interval = window.setInterval(() => {
       setNow(Date.now());
@@ -311,7 +413,7 @@ export function App() {
       );
 
     const onGlobalPaste = (event: ClipboardEvent) => {
-      if (quickAddOpen || settingsOpen) return;
+      if (addModalOpen || settingsOpen) return;
       if (
         isEditable(event.target as HTMLElement | null) ||
         isEditable(document.activeElement as HTMLElement | null)
@@ -327,7 +429,7 @@ export function App() {
     };
 
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      if (quickAddOpen || settingsOpen) return;
+      if (addModalOpen || settingsOpen) return;
 
       if (
         event.key === '/' &&
@@ -354,21 +456,49 @@ export function App() {
       window.removeEventListener('paste', onGlobalPaste);
       window.removeEventListener('keydown', onGlobalKeyDown);
     };
-  }, [handleQuickAdd, quickAddOpen, selectedId, settingsOpen]);
+  }, [addModalOpen, handleQuickAdd, selectedId, settingsOpen]);
 
-  const handlePasteButtonClick = async () => {
+  // Smart Quick Add: checks clipboard permission & content first; falls back cleanly to AddItemModal
+  const handleQuickAddButtonClick = async () => {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      setAddModalNotice('此瀏覽器環境未開放自動讀取剪貼簿，請直接於下方貼上網址或填寫內容。');
+      setAddModalOpen(true);
+      return;
+    }
+
     try {
-      if (navigator.clipboard && navigator.clipboard.readText) {
-        const clipText = (await navigator.clipboard.readText()).trim();
-        if (clipText) {
-          await handleQuickAdd(clipText);
-          return;
+      if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+        try {
+          const perm = await navigator.permissions.query({
+            name: 'clipboard-read' as PermissionName,
+          });
+          if (perm.state === 'denied') {
+            setAddModalNotice('瀏覽器已封鎖剪貼簿讀取權限，請直接於下方手動貼上。');
+            setAddModalOpen(true);
+            return;
+          }
+        } catch {
+          // Some browsers (e.g. Safari/Firefox) don't support querying clipboard-read; continue to readText
         }
       }
+
+      const clipText = (await navigator.clipboard.readText()).trim();
+      if (!clipText) {
+        setAddModalNotice('剪貼簿目前沒有文字內容，請直接於下方輸入網址或筆記。');
+        setAddModalOpen(true);
+        return;
+      }
+
+      await handleQuickAdd(clipText);
     } catch {
-      // Fallback to manual modal
+      setAddModalNotice('尚未允許讀取剪貼簿，請直接於下方貼上網址或新增筆記。');
+      setAddModalOpen(true);
     }
-    setQuickAddOpen(true);
+  };
+
+  const handleOpenAddModal = () => {
+    setAddModalNotice(null);
+    setAddModalOpen(true);
   };
 
   const handleGoogleConnectAndSync = async () => {
@@ -414,7 +544,9 @@ export function App() {
     await patchItem(item.id, { status: nextStatus });
     await refreshFromDb();
     notify(
-      nextStatus === 'done' ? `已標記完成：${item.title}` : `已移回列表：${item.title}`,
+      nextStatus === 'done'
+        ? `已完成並移至「已完成」：${item.title}`
+        : `已移回「全部列表」：${item.title}`,
       'success',
       {
         label: '復原',
@@ -553,7 +685,7 @@ export function App() {
         url: '',
         domain: '',
         content_md:
-          '## 使用方式\n- 看到想看的文章或影片直接按 `Ctrl/Cmd+V` 加入列表\n- 逾期項目會在列表左側以紅線標示提醒，但絕不會自動刪除\n- 長期保留的參考資料可按 `∞` 設為常駐',
+          '## 使用方式\n- 點擊右上「快速加入」可直接讀剪貼簿，或按「+ 新增」填寫完整欄位與純筆記\n- 逾期項目會以紅線標示提醒，絕不會自動刪除\n- 長期保留的資料可按 `∞` 設為常駐',
         tags: ['筆記'],
         status: 'inbox',
         due_at: 0,
@@ -572,7 +704,6 @@ export function App() {
     notify('已載入 3 筆範例資料，點擊列表項目即可於右側檢視與筆記', 'success');
   };
 
-  // Sidebar counts (active vs done, plus types within current view)
   const sidebarCounts = useMemo(() => {
     let active = 0;
     let done = 0;
@@ -658,7 +789,7 @@ export function App() {
 
   return (
     <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {/* Left Omnivore-Style Admin Sidebar */}
+      {/* Left Admin Sidebar */}
       <Sidebar
         openMobile={sidebarOpenMobile}
         onCloseMobile={() => setSidebarOpenMobile(false)}
@@ -678,15 +809,13 @@ export function App() {
         dirtyCount={dirtyCount}
         onSyncClick={() => void handleSyncButtonClick()}
         onOpenSettings={() => setSettingsOpen(true)}
-        themePref={themePref}
-        onCycleTheme={cycleTheme}
       />
 
-      {/* Main Admin Workspace */}
+      {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Admin Toolbar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
-          {/* Left: Hamburger + View Title + Active Filter Badges */}
+        <header className="flex h-14 shrink-0 items-center justify-between gap-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 sm:px-5">
+          {/* Left: Mobile Menu + Current View Title */}
           <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
@@ -724,7 +853,7 @@ export function App() {
             )}
           </div>
 
-          {/* Center: Admin Search Bar */}
+          {/* Center: Search */}
           <div className="relative hidden max-w-md flex-1 md:block">
             <label htmlFor={searchInputId} className="sr-only">
               搜尋標題、網域、標籤或筆記
@@ -743,7 +872,7 @@ export function App() {
                 if (e.key === 'Escape' && searchQuery) setSearchQuery('');
               }}
               placeholder="搜尋標題、網域、標籤或筆記…"
-              className="h-8 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] pl-8 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] transition-[border-color,background-color] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
+              className="h-8 w-full rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] pl-8 pr-9 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-surface)]"
             />
             {searchQuery ? (
               <button
@@ -764,8 +893,8 @@ export function App() {
             )}
           </div>
 
-          {/* Right: Sort + Secondary Add Note + Single Primary CTA */}
-          <div className="flex shrink-0 items-center gap-2">
+          {/* Right: Sort + Light/Dark Toggle + 快速加入 + 新增 */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <label htmlFor={sortSelectId} className="sr-only">
               排序方式
             </label>
@@ -780,23 +909,46 @@ export function App() {
               <option value="freshness">逾期沉底</option>
             </select>
 
+            {/* Light / Dark Mode Switch in Top Bar */}
             <button
               type="button"
-              onClick={() => setQuickAddOpen(true)}
-              aria-label="手動輸入網址或筆記"
-              className="hidden h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:inline-flex"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? '切換為日間淺色模式' : '切換為夜間深色模式'}
+              title={theme === 'dark' ? '切換為日間模式' : '切換為夜間模式'}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
-              <FilePlus2 className="h-3.5 w-3.5" aria-hidden="true" />
-              手動輸入
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
+                  <span className="hidden xl:inline">日間</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="hidden xl:inline">夜間</span>
+                </>
+              )}
             </button>
 
+            {/* 快速加入 (Smart Clipboard) */}
             <button
               type="button"
-              onClick={handlePasteButtonClick}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] transition-[background-color,transform] hover:bg-[var(--cta-bg-hover)] active:scale-[0.98]"
+              onClick={() => void handleQuickAddButtonClick()}
+              title="直接從剪貼簿快速加入（未授權或為空時會開啟新增視窗）"
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-hover)]"
             >
-              <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>+ 貼上網址</span>
+              <Zap className="h-3.5 w-3.5 text-[var(--warning)]" aria-hidden="true" />
+              <span>快速加入</span>
+            </button>
+
+            {/* 新增 (Full Structured Form for Link or Pure Note) */}
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3 text-xs font-semibold text-[var(--cta-text)] hover:bg-[var(--cta-bg-hover)] active:scale-[0.98]"
+            >
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>新增</span>
             </button>
           </div>
         </header>
@@ -831,7 +983,7 @@ export function App() {
 
         {/* Master-Detail Split Body */}
         <div className="relative flex min-h-0 flex-1 overflow-hidden">
-          {/* Center List Column */}
+          {/* Center Single Flat List */}
           <main
             className={`overscroll-contain flex min-w-0 flex-col overflow-y-auto bg-[var(--bg-canvas)] ${
               selectedItem
@@ -842,7 +994,7 @@ export function App() {
             }`}
           >
             {/* Sub-header Bar */}
-            <div className="sticky top-0 z-10 flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/85 px-4 text-[11px] text-[var(--text-muted)] backdrop-blur-xs">
+            <div className="sticky top-0 z-10 flex h-9 shrink-0 items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-sidebar)]/90 px-4 text-[11px] text-[var(--text-muted)] backdrop-blur-xs">
               <span className="tabular-nums font-medium">
                 共 {visibleItems.length} 筆{hasActiveFilters ? '（已篩選）' : ''}
               </span>
@@ -864,7 +1016,6 @@ export function App() {
                 {[0, 1, 2, 3].map((i) => (
                   <div key={i} className="flex h-14 items-center gap-3 px-4">
                     <div className="h-4 w-4 rounded bg-[var(--bg-subtle)]" />
-                    <div className="h-4 w-4 rounded bg-[var(--bg-subtle)]" />
                     <div className="h-3.5 flex-1 max-w-sm rounded bg-[var(--bg-subtle)]" />
                     <div className="ml-auto h-5 w-16 rounded bg-[var(--bg-subtle)]" />
                   </div>
@@ -885,7 +1036,7 @@ export function App() {
                       <kbd className="rounded border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)]">
                         Ctrl / ⌘ + V
                       </kbd>{' '}
-                      或點擊右上角按鈕，即可加入 YouTube、Instagram、網頁文章或筆記。
+                      或點右上「快速加入 / 新增」，即可保存 YouTube、Instagram、網頁文章或純筆記。
                     </p>
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
                       <button
@@ -898,11 +1049,11 @@ export function App() {
                       </button>
                       <button
                         type="button"
-                        onClick={handlePasteButtonClick}
+                        onClick={handleOpenAddModal}
                         className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--cta-bg)] px-3.5 text-xs font-semibold text-[var(--cta-text)] hover:bg-[var(--cta-bg-hover)]"
                       >
-                        <ClipboardPaste className="h-3.5 w-3.5" aria-hidden="true" />
-                        貼上第一個連結
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        新增第一筆內容
                       </button>
                     </div>
                   </>
@@ -994,10 +1145,16 @@ export function App() {
       </div>
 
       {/* Modals & Live Toasts */}
-      <QuickAddModal
-        open={quickAddOpen}
-        onClose={() => setQuickAddOpen(false)}
-        onSubmit={(rawText) => void handleQuickAdd(rawText)}
+      <AddItemModal
+        open={addModalOpen}
+        defaultExpiryDays={settings.defaultExpiryDays}
+        allKnownTags={allKnownTags}
+        fallbackNotice={addModalNotice}
+        onClose={() => {
+          setAddModalOpen(false);
+          setAddModalNotice(null);
+        }}
+        onSubmit={(payload) => void handleStructuredAdd(payload)}
       />
 
       <SettingsModal

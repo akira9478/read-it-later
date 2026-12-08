@@ -5,6 +5,7 @@ import {
   Infinity as InfinityIcon,
   Instagram,
   Pin,
+  RotateCcw,
   StickyNote,
   Trash2,
   Youtube,
@@ -57,11 +58,10 @@ export function ItemRow({
   const isPermanent = item.due_at === 0;
   const shouldDim = !isSelected && !isDone && expiry.isOverdue;
 
-  // Expiry expressed purely via visual styling (red left bar & tint for urgent/overdue, amber for warning)
   const expiryAccentClass = isDone
     ? 'border-l-[3px] border-l-transparent'
     : expiry.state === 'overdue'
-      ? 'border-l-[3px] border-l-[var(--danger)] bg-[var(--danger-bg)]/40'
+      ? 'border-l-[3px] border-l-[var(--danger)] bg-[var(--danger-bg)]/45'
       : expiry.state === 'today'
         ? 'border-l-[3px] border-l-[var(--danger)] bg-[var(--danger-bg)]/25'
         : expiry.state === 'warning'
@@ -71,69 +71,46 @@ export function ItemRow({
   return (
     <div
       id={`digest-item-${item.id}`}
-      className={`group flex items-start gap-2.5 px-3 py-2.5 transition-[background-color,opacity] duration-150 sm:items-center sm:px-4 ${expiryAccentClass} ${
+      className={`group flex flex-col gap-2 px-3.5 py-3 transition-[background-color,opacity] duration-150 sm:flex-row sm:items-center sm:gap-3 sm:px-4 ${expiryAccentClass} ${
         isHighlighted ? 'animate-duplicate-highlight' : ''
       } ${
-        isSelected
-          ? 'bg-[var(--bg-selected)]'
-          : 'hover:bg-[var(--bg-hover)]'
+        isSelected ? 'bg-[var(--bg-selected)]' : 'hover:bg-[var(--bg-hover)]'
       } ${shouldDim ? 'opacity-65 hover:opacity-100 focus-within:opacity-100' : 'opacity-100'}`}
     >
-      {/* 1. Completion Checkbox */}
-      <button
-        type="button"
-        onClick={onToggleStatus}
-        aria-pressed={isDone}
-        aria-label={isDone ? `取消完成「${item.title}」` : `標記「${item.title}」已完成`}
-        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-[var(--bg-active)] sm:mt-0"
-      >
-        <span
-          className={`flex h-4 w-4 items-center justify-center rounded border transition-colors ${
-            isDone
-              ? 'border-[var(--success)] bg-[var(--success)] text-white'
-              : 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-transparent group-hover:border-[var(--text-secondary)]'
-          }`}
-        >
-          <Check className="h-3 w-3 stroke-[3]" />
-        </span>
-      </button>
-
-      {/* 2. Clickable Main Item Info (opens right Detail / Reader pane) */}
+      {/* Left: Clickable Main Content */}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onSelect}
-            aria-current={isSelected ? 'true' : undefined}
-            className="flex min-w-0 flex-1 items-center gap-2 rounded text-left"
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-current={isSelected ? 'true' : undefined}
+          className="flex min-w-0 items-center gap-2 rounded text-left"
+        >
+          <TypeIcon type={item.type} />
+          <span
+            className={`truncate text-[14px] font-medium ${
+              isDone
+                ? 'text-[var(--text-muted)] line-through'
+                : expiry.isUrgent
+                  ? 'text-[var(--danger)]'
+                  : 'text-[var(--text-primary)]'
+            }`}
+            title={item.title}
           >
-            <TypeIcon type={item.type} />
-            <span
-              className={`truncate text-[13.5px] font-medium ${
-                isDone
-                  ? 'text-[var(--text-muted)] line-through'
-                  : expiry.isUrgent
-                    ? 'text-[var(--danger)]'
-                    : 'text-[var(--text-primary)]'
-              }`}
-              title={item.title}
-            >
-              {item.title || '未命名項目'}
-            </span>
-            {item.content_md.trim() && (
-              <FileText
-                className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]"
-                aria-label="包含筆記"
-              />
-            )}
-          </button>
-        </div>
+            {item.title || '未命名項目'}
+          </span>
+          {item.content_md.trim() && (
+            <FileText
+              className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]"
+              aria-label="包含筆記"
+            />
+          )}
+        </button>
 
-        {/* Meta line (domain, tags, expiry indicator when compact/split or mobile) */}
+        {/* Meta line */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-[11.5px] text-[var(--text-muted)]">
           <span className="truncate max-w-[160px]">{item.domain || '純筆記'}</span>
 
-          {(isCompactLayout || true) && !isDone && (
+          {!isDone && (
             <>
               <span aria-hidden="true" className="text-[var(--text-faint)] sm:hidden">
                 ·
@@ -175,21 +152,23 @@ export function ItemRow({
         </div>
       </div>
 
-      {/* 3. Desktop Right Columns: Expiry Status Style + Quick Actions */}
-      <div className="hidden shrink-0 items-center gap-2 sm:flex">
-        {!isDone ? (
-          <span
-            className={`tabular-nums inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] ${expiry.badgeClass}`}
-          >
-            {expiry.label}
-          </span>
-        ) : (
-          <span className="inline-flex items-center rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
-            已完成
-          </span>
-        )}
+      {/* Right: Expiry Status Pill + Explicit Action Buttons */}
+      <div className="flex shrink-0 items-center justify-between gap-2 pl-6 sm:justify-end sm:pl-0">
+        <div className="hidden sm:block">
+          {!isDone ? (
+            <span
+              className={`tabular-nums inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] ${expiry.badgeClass}`}
+            >
+              {expiry.label}
+            </span>
+          ) : (
+            <span className="inline-flex items-center rounded-md border border-[var(--success-border)] bg-[var(--success-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--success)]">
+              已完成
+            </span>
+          )}
+        </div>
 
-        <div className="flex items-center gap-0.5 opacity-80 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+        <div className="flex items-center gap-1">
           {!isDone && (
             <>
               <button
@@ -217,6 +196,30 @@ export function ItemRow({
               </button>
             </>
           )}
+
+          {/* Explicit Complete / Restore Button instead of Checkbox */}
+          <button
+            type="button"
+            onClick={onToggleStatus}
+            aria-label={isDone ? `將「${item.title}」移回全部列表` : `將「${item.title}」標記完成`}
+            className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
+              isDone
+                ? 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+                : 'border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--success-border)] hover:bg-[var(--success-bg)] hover:text-[var(--success)]'
+            }`}
+          >
+            {isDone ? (
+              <>
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                移回列表
+              </>
+            ) : (
+              <>
+                <Check className="h-3 w-3" aria-hidden="true" />
+                完成
+              </>
+            )}
+          </button>
 
           <button
             type="button"

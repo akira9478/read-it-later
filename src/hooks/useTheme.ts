@@ -1,44 +1,50 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-export type ThemePreference = 'light' | 'dark' | 'system';
+export type ThemeMode = 'light' | 'dark';
 
 const STORAGE_KEY = 'read_it_later_theme';
 
-function readStoredTheme(): ThemePreference {
+function getInitialTheme(): ThemeMode {
   try {
-    const val = localStorage.getItem(STORAGE_KEY);
-    if (val === 'light' || val === 'dark' || val === 'system') return val;
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // ignore
   }
-  return 'system';
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+    return 'dark';
+  }
+  return 'light';
 }
 
 export function useTheme() {
-  const [preference, setPreference] = useState<ThemePreference>(readStoredTheme);
+  const [theme, setTheme] = useState<ThemeMode>(getInitialTheme);
 
   useEffect(() => {
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-
-    const apply = () => {
-      const isDark = preference === 'dark' || (preference === 'system' && media.matches);
-      document.documentElement.classList.toggle('dark', isDark);
-    };
-
-    apply();
+    const root = document.documentElement;
+    root.classList.toggle('dark', theme === 'dark');
     try {
-      localStorage.setItem(STORAGE_KEY, preference);
+      localStorage.setItem(STORAGE_KEY, theme);
     } catch {
       // ignore
     }
+  }, [theme]);
 
-    media.addEventListener('change', apply);
-    return () => media.removeEventListener('change', apply);
-  }, [preference]);
+  const toggleTheme = useCallback(() => {
+    const root = document.documentElement;
+    // Suppress CSS transitions for one frame to prevent multi-element flicker
+    root.classList.add('theme-switching');
+    setTheme((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      root.classList.toggle('dark', next === 'dark');
+      return next;
+    });
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        root.classList.remove('theme-switching');
+      });
+    });
+  }, []);
 
-  const cycleTheme = () => {
-    setPreference((prev) => (prev === 'system' ? 'light' : prev === 'light' ? 'dark' : 'system'));
-  };
-
-  return { preference, setPreference, cycleTheme };
+  return { theme, toggleTheme };
 }

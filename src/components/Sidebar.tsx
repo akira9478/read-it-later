@@ -8,16 +8,12 @@ import {
   Instagram,
   Layers,
   ListFilter,
-  Monitor,
-  Moon,
   RefreshCw,
   Settings,
   StickyNote,
-  Sun,
   X,
   Youtube,
 } from 'lucide-react';
-import type { ThemePreference } from '../hooks/useTheme';
 import type { ListView, TypeFilter } from '../types';
 
 export interface TagCount {
@@ -48,8 +44,6 @@ interface SidebarProps {
   dirtyCount: number;
   onSyncClick: () => void;
   onOpenSettings: () => void;
-  themePref: ThemePreference;
-  onCycleTheme: () => void;
 }
 
 export function Sidebar({
@@ -68,8 +62,6 @@ export function Sidebar({
   dirtyCount,
   onSyncClick,
   onOpenSettings,
-  themePref,
-  onCycleTheme,
 }: SidebarProps) {
   const handleSelectView = (view: ListView) => {
     onSelectListView(view);
@@ -85,9 +77,6 @@ export function Sidebar({
     onSelectTag(selectedTag === tag ? null : tag);
     onCloseMobile();
   };
-
-  const themeText =
-    themePref === 'light' ? '淺色外觀' : themePref === 'dark' ? '深色外觀' : '跟隨系統';
 
   const navContent = (
     <div className="flex h-full flex-col bg-[var(--bg-sidebar)] text-[var(--text-primary)]">
@@ -116,7 +105,7 @@ export function Sidebar({
         aria-label="主導覽"
         className="overscroll-contain flex-1 space-y-6 overflow-y-auto px-3 py-4"
       >
-        {/* Views (No inbox metaphor, no expiry buckets) */}
+        {/* Views */}
         <div className="space-y-0.5">
           <p className="px-2.5 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
             列表
@@ -196,7 +185,7 @@ export function Sidebar({
           })}
         </div>
 
-        {/* Omnivore-style Labels */}
+        {/* Labels */}
         <div className="space-y-0.5">
           <div className="flex items-center justify-between px-2.5 pb-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-faint)]">
@@ -241,7 +230,7 @@ export function Sidebar({
         </div>
       </nav>
 
-      {/* Bottom Admin Utilities */}
+      {/* Bottom Utilities */}
       <div className="shrink-0 space-y-1 border-t border-[var(--border-hairline)] p-3">
         <button
           type="button"
@@ -267,47 +256,27 @@ export function Sidebar({
           )}
         </button>
 
-        <div className="grid grid-cols-2 gap-1">
-          <button
-            type="button"
-            onClick={onCycleTheme}
-            aria-label={`切換外觀主題（目前：${themeText}）`}
-            className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            {themePref === 'light' ? (
-              <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            ) : themePref === 'dark' ? (
-              <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            ) : (
-              <Monitor className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            )}
-            <span className="truncate">{themeText}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onOpenSettings();
-              onCloseMobile();
-            }}
-            className="flex h-8 items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
-          >
-            <Settings className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>系統設定</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => {
+            onOpenSettings();
+            onCloseMobile();
+          }}
+          className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <Settings className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>系統設定與 OAuth 教學</span>
+        </button>
       </div>
     </div>
   );
 
   return (
     <>
-      {/* Desktop Fixed Sidebar */}
       <aside className="hidden w-60 shrink-0 border-r border-[var(--border-hairline)] lg:block">
         {navContent}
       </aside>
 
-      {/* Mobile Slide-Over Sidebar */}
       {openMobile && (
         <div
           className="fixed inset-0 z-40 flex bg-black/50 backdrop-blur-[2px] lg:hidden"
