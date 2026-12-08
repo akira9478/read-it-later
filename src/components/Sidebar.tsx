@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  FileUp,
   Film,
   Globe,
   Hash,
@@ -46,6 +47,7 @@ interface SidebarProps {
   isSyncing: boolean;
   dirtyCount: number;
   onSyncNow: () => void;
+  onOpenBatchImport: () => void;
   onOpenCloudSync: () => void;
   onOpenSettings: () => void;
 }
@@ -66,6 +68,7 @@ export function Sidebar({
   isSyncing,
   dirtyCount,
   onSyncNow,
+  onOpenBatchImport,
   onOpenCloudSync,
   onOpenSettings,
 }: SidebarProps) {
@@ -237,8 +240,20 @@ export function Sidebar({
         </div>
       </nav>
 
-      {/* Bottom Utilities: Cloud Sync & System Settings cleanly separated */}
+      {/* Bottom Utilities: Batch Import, Cloud Sync & System Settings */}
       <div className="shrink-0 space-y-1 border-t border-[var(--border-hairline)] p-3">
+        <button
+          type="button"
+          onClick={() => {
+            onOpenBatchImport();
+            onCloseMobile();
+          }}
+          className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+        >
+          <FileUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>批次匯入（FB 珍藏 / 書籤）</span>
+        </button>
+
         <div className="flex items-center gap-1">
           <button
             type="button"

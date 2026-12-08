@@ -81,6 +81,11 @@ export async function createItem(item: DigestItem): Promise<DigestItem> {
   return item;
 }
 
+export async function bulkCreateItems(items: DigestItem[]): Promise<void> {
+  if (items.length === 0) return;
+  await db.items.bulkPut(items);
+}
+
 export async function patchItem(
   id: string,
   patch: Partial<Omit<DigestItem, 'id'>>,

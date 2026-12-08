@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AddItemModal, type CreateItemPayload } from './components/AddItemModal';
+import { BatchImportModal } from './components/BatchImportModal';
 import { CloudSyncModal } from './components/CloudSyncModal';
 import { ItemDetailPane } from './components/ItemDetailPane';
 import { ItemRow } from './components/ItemRow';
@@ -18,6 +19,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { Sidebar, type TagCount } from './components/Sidebar';
 import { ToastContainer } from './components/ToastContainer';
 import {
+  bulkCreateItems,
   createItem,
   createUuid,
   DEFAULT_SETTINGS,
@@ -57,6 +59,7 @@ import type {
   ToastMessage,
   TypeFilter,
 } from './types';
+import type { ImportCandidate } from './utils/batchImport';
 import { DAY_MS, sortDigestItems } from './utils/expiry';
 import { parsePairingHash } from './utils/pairing';
 import {
@@ -99,6 +102,7 @@ export function App() {
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalNotice, setAddModalNotice] = useState<string | null>(null);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
   const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
@@ -625,7 +629,7 @@ export function App() {
       );
 
     const onGlobalPaste = (event: ClipboardEvent) => {
-      if (addModalOpen || settingsOpen || cloudSyncOpen) return;
+      if (addModalOpen || settingsOpen || cloudSyncOpen || batchImportOpen) return;
       if (
         isEditable(event.target as HTMLElement | null) ||
         isEditable(document.activeElement as HTMLElement | null)
@@ -641,7 +645,7 @@ export function App() {
     };
 
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      if (addModalOpen || settingsOpen || cloudSyncOpen) return;
+      if (addModalOpen || settingsOpen || cloudSyncOpen || batchImportOpen) return;
 
       if (
         event.key === '/' &&
@@ -668,7 +672,7 @@ export function App() {
       window.removeEventListener('paste', onGlobalPaste);
       window.removeEventListener('keydown', onGlobalKeyDown);
     };
-  }, [addModalOpen, cloudSyncOpen, handleQuickAdd, selectedId, settingsOpen]);
+  }, [addModalOpen, batchImportOpen, cloudSyncOpen, handleQuickAdd, selectedId, settingsOpen]);
 
   // Smart Quick Add: checks clipboard permission & content first; falls back cleanly to AddItemModal
   const handleQuickAddButtonClick = async () => {
@@ -910,6 +914,36 @@ export function App() {
     setSettings(updated);
   };
 
+  const handleBatchImportConfirm = async (
+    candidates: ImportCandidate[],
+    options: { extraTags: string[]; dueAt: number }
+  ) => {
+    const nowTs = Date.now();
+    const newItems: DigestItem[] = candidates.map((cand) => ({
+      id: createUuid(),
+      type: cand.type,
+      title: cand.title,
+      url: cand.url,
+      domain: cand.domain,
+      content_md: cand.content_md,
+      tags: Array.from(new Set([...cand.tags, ...options.extraTags])),
+      status: 'inbox',
+      due_at: options.dueAt,
+      created_at: cand.created_at || nowTs,
+      updated_at: nowTs,
+      deleted: false,
+      sync_state: 'dirty',
+    }));
+
+    await bulkCreateItems(newItems);
+    await refreshFromDb();
+    setListView('active');
+    setTypeFilter('all');
+    setSelectedTag(null);
+    setSearchQuery('');
+    notify(`已成功批次匯入 ${newItems.length} 筆項目！`, 'success');
+  };
+
   const handleExportJson = async () => {
     const allItems = await getAllItemsIncludingDeleted();
     const payload = {
@@ -1099,6 +1133,14 @@ export function App() {
     [items, selectedId]
   );
 
+  const existingUrlSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) {
+      if (item.url) set.add(item.url);
+    }
+    return set;
+  }, [items]);
+
   const hasActiveFilters = Boolean(searchQuery || typeFilter !== 'all' || selectedTag);
 
   return (
@@ -1123,6 +1165,7 @@ export function App() {
         isSyncing={isSyncing}
         dirtyCount={dirtyCount}
         onSyncNow={() => void handleSidebarSyncClick()}
+        onOpenBatchImport={() => setBatchImportOpen(true)}
         onOpenCloudSync={() => setCloudSyncOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
@@ -1466,6 +1509,14 @@ export function App() {
           setAddModalNotice(null);
         }}
         onSubmit={(payload) => void handleStructuredAdd(payload)}
+      />
+
+      <BatchImportModal
+        open={batchImportOpen}
+        existingUrls={existingUrlSet}
+        defaultExpiryDays={settings.defaultExpiryDays}
+        onClose={() => setBatchImportOpen(false)}
+        onConfirmImport={handleBatchImportConfirm}
       />
 
       <CloudSyncModal
