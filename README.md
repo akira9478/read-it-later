@@ -13,7 +13,7 @@
 - **內嵌預覽與 AI 快捷整理（零 API Key）**：支援 YouTube `youtube-nocookie.com` 內嵌與 oEmbed 補抓片名、Instagram 貼文 / Reels 內嵌、Facebook Reels 內嵌、內建 `marked` + `DOMPurify` Markdown 編輯器，以及一鍵開啟 ChatGPT、複製指令開 Gemini、複製網址開 NotebookLM。
 - **Local-first + 三種雲端同步機制自由切換**（共用 `updated_at` Last-Write-Wins 雙向合併 + 3 秒節流自動同步 + 本機 JSON 備份）：
   1. **GitHub Gist（最快速・個人隔離）**：點擊設定內連結 20 秒產生 `gist` 權限 Token，自動建立個人私密 Secret Gist（`read-it-later-db.json`）。
-  2. **Supabase（雲端 Postgres + Email 帳密登入 + RLS）**：支援多使用者各自註冊登入與資料列隔離（設定頁內建一鍵複製建表與 RLS SQL；亦可於 GitHub Repo Variables 預先設定 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`）。
+  2. **Supabase（雲端 Postgres + OAuth / Magic Link 免密碼登入 + RLS）**：支援 GitHub / Google OAuth 一鍵登入與免密碼信箱連結，搭配 RLS 資料列隔離（雲端設定頁內建一鍵複製建表 SQL、Redirect URL 與 Callback URL；亦可透過 GitHub Repo Variables 預先設定 `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`）。
   3. **Google Sheets（試算表同步）**：使用最小權限 `drive.file`，自動建立 `Digest_Inbox_DB` 12 欄試算表同步。
 
 ## GitHub Pages 部署方式

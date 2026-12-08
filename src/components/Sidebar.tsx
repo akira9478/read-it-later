@@ -45,7 +45,8 @@ interface SidebarProps {
   syncStatusLabel: string;
   isSyncing: boolean;
   dirtyCount: number;
-  onSyncClick: () => void;
+  onSyncNow: () => void;
+  onOpenCloudSync: () => void;
   onOpenSettings: () => void;
 }
 
@@ -64,7 +65,8 @@ export function Sidebar({
   syncStatusLabel,
   isSyncing,
   dirtyCount,
-  onSyncClick,
+  onSyncNow,
+  onOpenCloudSync,
   onOpenSettings,
 }: SidebarProps) {
   const handleSelectView = (view: ListView) => {
@@ -235,33 +237,48 @@ export function Sidebar({
         </div>
       </nav>
 
-      {/* Bottom Utilities */}
+      {/* Bottom Utilities: Cloud Sync & System Settings cleanly separated */}
       <div className="shrink-0 space-y-1 border-t border-[var(--border-hairline)] p-3">
-        <button
-          type="button"
-          onClick={onSyncClick}
-          disabled={isSyncing}
-          className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            {isSyncing ? (
-              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
-            ) : isSyncConnected ? (
-              <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" aria-hidden="true" />
-            ) : (
-              <CloudOff className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
-            )}
-            <span className="truncate">
-              {isSyncing ? '同步中…' : syncStatusLabel}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => {
+              onOpenCloudSync();
+              onCloseMobile();
+            }}
+            className="flex h-8 min-w-0 flex-1 items-center justify-between rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              {isSyncConnected ? (
+                <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" aria-hidden="true" />
+              ) : (
+                <CloudOff className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
+              )}
+              <span className="truncate">
+                {isSyncing ? '同步中…' : syncStatusLabel}
+              </span>
             </span>
-          </span>
-          {dirtyCount > 0 && isSyncConnected && !isSyncing && (
-            <span
-              className="h-2 w-2 shrink-0 rounded-full bg-[var(--warning)]"
-              title={`尚有 ${dirtyCount} 筆變更待同步`}
-            />
+            {dirtyCount > 0 && isSyncConnected && !isSyncing && (
+              <span
+                className="h-2 w-2 shrink-0 rounded-full bg-[var(--warning)]"
+                title={`尚有 ${dirtyCount} 筆變更待同步`}
+              />
+            )}
+          </button>
+
+          {isSyncConnected && (
+            <button
+              type="button"
+              onClick={onSyncNow}
+              disabled={isSyncing}
+              aria-label="立即雙向同步"
+              title="立即雙向同步"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+            </button>
           )}
-        </button>
+        </div>
 
         <button
           type="button"

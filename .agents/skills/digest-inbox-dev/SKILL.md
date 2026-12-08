@@ -18,7 +18,7 @@ description: >-
 - **入庫解析與清洗**：`src/utils/urlParser.ts`（網址提取、追蹤參數清洗、YouTube oEmbed、IG、FB Reels、純筆記降級）
 - **提醒期限樣式與排序**：`src/utils/expiry.ts`（純樣式標示、逾期計算與排序）
 - **Markdown 與 AI 快捷鍵**：`src/utils/markdown.ts`、`src/utils/aiShortcuts.ts`
-- **Admin Page 介面元件**：`src/App.tsx`、`src/components/Sidebar.tsx`、`src/components/ItemRow.tsx`、`src/components/ItemDetailPane.tsx`、`src/components/MediaPreview.tsx`、`src/components/MarkdownEditor.tsx`、`src/components/AddItemModal.tsx`、`src/components/SettingsModal.tsx`
+- **Admin Page 介面元件**：`src/App.tsx`、`src/components/Sidebar.tsx`、`src/components/ItemRow.tsx`、`src/components/ItemDetailPane.tsx`、`src/components/MediaPreview.tsx`、`src/components/MarkdownEditor.tsx`、`src/components/AddItemModal.tsx`、`src/components/CloudSyncModal.tsx`、`src/components/SettingsModal.tsx`
 - **GitHub Pages 與 PWA**：`vite.config.ts`、`public/manifest.webmanifest`、`public/sw.js`、`public/.nojekyll`、`.github/workflows/deploy.yml`
 
 ## 2. 不可破壞的核心不變量

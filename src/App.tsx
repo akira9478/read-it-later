@@ -11,6 +11,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { AddItemModal, type CreateItemPayload } from './components/AddItemModal';
+import { CloudSyncModal } from './components/CloudSyncModal';
 import { ItemDetailPane } from './components/ItemDetailPane';
 import { ItemRow } from './components/ItemRow';
 import { SettingsModal } from './components/SettingsModal';
@@ -40,10 +41,12 @@ import {
 } from './services/googleSync';
 import {
   getStoredSupabaseSession,
-  supabaseSignIn,
+  handleSupabaseAuthCallback,
+  sendSupabaseMagicLink,
+  startSupabaseOAuth,
   supabaseSignOut,
-  supabaseSignUp,
   syncWithSupabase,
+  type SupabaseOAuthProvider,
 } from './services/supabaseSync';
 import type {
   AppSettings,
@@ -95,6 +98,7 @@ export function App() {
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalNotice, setAddModalNotice] = useState<string | null>(null);
+  const [cloudSyncOpen, setCloudSyncOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [isSyncing, setIsSyncing] = useState(false);
@@ -134,14 +138,14 @@ export function App() {
 
   const syncStatusLabel = useMemo(() => {
     if (settings.syncProvider === 'gist') {
-      if (!providerStatus.gist) return '設定雲端同步';
+      if (!providerStatus.gist) return '雲端設定';
       return settings.githubUsername ? `Gist · @${settings.githubUsername}` : 'Gist 已連線';
     }
     if (settings.syncProvider === 'supabase') {
-      if (!providerStatus.supabase) return '設定雲端同步';
+      if (!providerStatus.supabase) return '雲端設定';
       return settings.supabaseEmail ? `Supabase · ${settings.supabaseEmail}` : 'Supabase 已連線';
     }
-    return providerStatus.google ? 'Google Sheets 已連線' : '設定雲端同步';
+    return providerStatus.google ? 'Google Sheets 已連線' : '雲端設定';
   }, [
     providerStatus.gist,
     providerStatus.google,
@@ -454,10 +458,23 @@ export function App() {
     let active = true;
 
     async function bootstrap() {
+      // 1. Handle Supabase OAuth PKCE (?code=...) or Magic Link (#access_token=...) callback first
+      const callbackResult = await handleSupabaseAuthCallback();
+      if (!active) return;
+
       const currentSettings = await getSettings();
       await refreshFromDb();
       if (!active) return;
       setIsLoaded(true);
+
+      if (callbackResult.error) {
+        notify(`Supabase 登入失敗：${callbackResult.error}`, 'error');
+      } else if (callbackResult.session) {
+        setIsSupabaseSignedIn(true);
+        notify(`Supabase 登入成功（${callbackResult.session.email || '已驗證'}），正在同步…`, 'success');
+        await runProviderSync('supabase', { silent: false });
+        return;
+      }
 
       if (!handledUrlAddRef.current) {
         handledUrlAddRef.current = true;
@@ -555,7 +572,7 @@ export function App() {
       );
 
     const onGlobalPaste = (event: ClipboardEvent) => {
-      if (addModalOpen || settingsOpen) return;
+      if (addModalOpen || settingsOpen || cloudSyncOpen) return;
       if (
         isEditable(event.target as HTMLElement | null) ||
         isEditable(document.activeElement as HTMLElement | null)
@@ -571,7 +588,7 @@ export function App() {
     };
 
     const onGlobalKeyDown = (event: KeyboardEvent) => {
-      if (addModalOpen || settingsOpen) return;
+      if (addModalOpen || settingsOpen || cloudSyncOpen) return;
 
       if (
         event.key === '/' &&
@@ -598,7 +615,7 @@ export function App() {
       window.removeEventListener('paste', onGlobalPaste);
       window.removeEventListener('keydown', onGlobalKeyDown);
     };
-  }, [addModalOpen, handleQuickAdd, selectedId, settingsOpen]);
+  }, [addModalOpen, cloudSyncOpen, handleQuickAdd, selectedId, settingsOpen]);
 
   // Smart Quick Add: checks clipboard permission & content first; falls back cleanly to AddItemModal
   const handleQuickAddButtonClick = async () => {
@@ -661,44 +678,27 @@ export function App() {
     notify('已中斷 GitHub Gist 連線並清除本機 Token', 'info');
   };
 
-  const handleSupabaseSignIn = async (
+  const handleSupabaseOAuth = async (
     url: string,
     anonKey: string,
-    email: string,
-    password: string
+    provider: SupabaseOAuthProvider
   ) => {
-    setIsSyncing(true);
     try {
-      await supabaseSignIn(url, anonKey, email, password);
-      await updateSettings({ syncProvider: 'supabase' });
-      setIsSupabaseSignedIn(true);
-      await runProviderSync('supabase', { silent: false });
+      await startSupabaseOAuth(url, anonKey, provider);
     } catch (err) {
-      setIsSyncing(false);
-      notify(err instanceof Error ? err.message : 'Supabase 登入失敗', 'error');
+      notify(err instanceof Error ? err.message : '無法啟動 OAuth 登入', 'error');
     }
   };
 
-  const handleSupabaseSignUp = async (
-    url: string,
-    anonKey: string,
-    email: string,
-    password: string
-  ) => {
+  const handleSupabaseMagicLink = async (url: string, anonKey: string, email: string) => {
     setIsSyncing(true);
     try {
-      const res = await supabaseSignUp(url, anonKey, email, password);
-      if (res.session) {
-        await updateSettings({ syncProvider: 'supabase' });
-        setIsSupabaseSignedIn(true);
-        await runProviderSync('supabase', { silent: false });
-      } else {
-        setIsSyncing(false);
-        notify('註冊成功！請先至信箱點擊驗證連結，再回來按「登入並同步」', 'success');
-      }
+      await sendSupabaseMagicLink(url, anonKey, email);
+      notify(`已寄送免密碼登入連結至 ${email}，請至信箱點擊連結完成登入`, 'success');
     } catch (err) {
+      notify(err instanceof Error ? err.message : '寄送登入連結失敗', 'error');
+    } finally {
       setIsSyncing(false);
-      notify(err instanceof Error ? err.message : 'Supabase 註冊失敗', 'error');
     }
   };
 
@@ -738,7 +738,7 @@ export function App() {
 
     if (activeProvider === 'gist') {
       if (!currentSettings.githubToken.trim()) {
-        setSettingsOpen(true);
+        setCloudSyncOpen(true);
         notify('請選擇並設定雲端同步服務（GitHub Gist / Supabase / Google Sheets）', 'info');
         return;
       }
@@ -752,8 +752,8 @@ export function App() {
         !currentSettings.supabaseAnonKey.trim() ||
         !getStoredSupabaseSession()
       ) {
-        setSettingsOpen(true);
-        notify('請先於系統設定登入您的 Supabase 帳號', 'info');
+        setCloudSyncOpen(true);
+        notify('請先於雲端設定登入您的 Supabase 帳號', 'info');
         return;
       }
       await runProviderSync('supabase', { silent: false });
@@ -767,8 +767,8 @@ export function App() {
       return;
     }
     if (!currentSettings.googleClientId.trim()) {
-      setSettingsOpen(true);
-      notify('請先於系統設定填入 Google Client ID，或改選 GitHub Gist / Supabase', 'info');
+      setCloudSyncOpen(true);
+      notify('請先於雲端設定填入 Google Client ID，或改選 GitHub Gist / Supabase', 'info');
       return;
     }
     await handleGoogleConnectAndSync(currentSettings.googleClientId);
@@ -1069,7 +1069,8 @@ export function App() {
         syncStatusLabel={syncStatusLabel}
         isSyncing={isSyncing}
         dirtyCount={dirtyCount}
-        onSyncClick={() => void handleSidebarSyncClick()}
+        onSyncNow={() => void handleSidebarSyncClick()}
+        onOpenCloudSync={() => setCloudSyncOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -1414,23 +1415,31 @@ export function App() {
         onSubmit={(payload) => void handleStructuredAdd(payload)}
       />
 
-      <SettingsModal
-        open={settingsOpen}
+      <CloudSyncModal
+        open={cloudSyncOpen}
         settings={settings}
         providerStatus={providerStatus}
         isSyncing={isSyncing}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => setCloudSyncOpen(false)}
         onSaveSettings={handleSaveSettings}
         onGistConnectAndSync={handleGistConnectAndSync}
         onGistDisconnect={handleGistDisconnect}
-        onSupabaseSignIn={handleSupabaseSignIn}
-        onSupabaseSignUp={handleSupabaseSignUp}
+        onSupabaseOAuth={handleSupabaseOAuth}
+        onSupabaseMagicLink={handleSupabaseMagicLink}
         onSupabaseSignOut={handleSupabaseSignOut}
         onGoogleConnectAndSync={handleGoogleConnectAndSync}
         onGoogleDisconnect={handleGoogleDisconnect}
         onSyncNow={(provider) => runProviderSync(provider, { silent: false })}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
+        onNotify={notify}
+      />
+
+      <SettingsModal
+        open={settingsOpen}
+        settings={settings}
+        onClose={() => setSettingsOpen(false)}
+        onSaveSettings={handleSaveSettings}
         onNotify={notify}
       />
 
