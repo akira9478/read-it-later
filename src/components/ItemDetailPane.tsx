@@ -3,11 +3,11 @@ import {
   ArrowUpRight,
   Calendar,
   Check,
-  Infinity as InfinityIcon,
   Link2,
   Maximize2,
   Minimize2,
   Plus,
+  Star,
   Tag,
   Trash2,
   X,
@@ -173,27 +173,30 @@ export function ItemDetailPane({
 
           {!isDone && (
             <>
-              <button
-                type="button"
-                onClick={onExtend7Days}
-                className="tabular-nums inline-flex h-8 items-center rounded-lg border border-[var(--border-hairline)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
-                title="從現在起延長 7 天"
-              >
-                +7d
-              </button>
+              {!isPermanent && (
+                <button
+                  type="button"
+                  onClick={onExtend7Days}
+                  className="tabular-nums inline-flex h-8 items-center rounded-lg border border-[var(--border-hairline)] px-2 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  title="從現在起延長 7 天"
+                >
+                  +7d
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onTogglePermanent}
                 aria-pressed={isPermanent}
-                aria-label={isPermanent ? '取消常駐' : '設為常駐'}
-                title={isPermanent ? '取消常駐' : '設為常駐'}
-                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors ${
+                aria-label={isPermanent ? '從珍藏移回全部列表' : '移至珍藏（常駐）'}
+                title={isPermanent ? '從珍藏移回全部列表' : '移至珍藏（常駐）'}
+                className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors ${
                   isPermanent
-                    ? 'border-[var(--accent)]/40 bg-[var(--accent-soft)] text-[var(--accent)]'
+                    ? 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)]'
                     : 'border-[var(--border-hairline)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <InfinityIcon className="h-3.5 w-3.5" />
+                <Star className={`h-3.5 w-3.5 ${isPermanent ? 'fill-current' : ''}`} aria-hidden="true" />
+                <span>{isPermanent ? '移回列表' : '珍藏'}</span>
               </button>
             </>
           )}

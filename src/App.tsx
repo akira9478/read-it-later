@@ -100,6 +100,13 @@ export function App() {
   const [detailFullWidth, setDetailFullWidth] = useState(false);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [sidebarOpenMobile, setSidebarOpenMobile] = useState(false);
+  const [sidebarCollapsedDesktop, setSidebarCollapsedDesktop] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('read_it_later_sidebar_collapsed') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [addModalNotice, setAddModalNotice] = useState<string | null>(null);
   const [batchImportOpen, setBatchImportOpen] = useState(false);
@@ -226,7 +233,9 @@ export function App() {
       if (parsed.url) {
         const duplicate = await findDuplicateByUrl(parsed.url);
         if (duplicate) {
-          setListView(duplicate.status === 'done' ? 'done' : 'active');
+          setListView(
+            duplicate.status === 'done' ? 'done' : duplicate.due_at === 0 ? 'saved' : 'active'
+          );
           setTypeFilter('all');
           setSelectedTag(null);
           setSearchQuery('');
@@ -260,7 +269,7 @@ export function App() {
       await createItem(newItem);
       await refreshFromDb();
 
-      setListView('active');
+      setListView(dueAt === 0 ? 'saved' : 'active');
       setTypeFilter('all');
       setSelectedTag(null);
       setSearchQuery('');
@@ -325,13 +334,13 @@ export function App() {
 
         await createItem(newItem);
         await refreshFromDb();
-        setListView('active');
+        setListView(payload.dueAt === 0 ? 'saved' : 'active');
         setTypeFilter('all');
         setSelectedTag(null);
         setSearchQuery('');
         setSelectedId(newItem.id);
         triggerHighlight(newItem.id);
-        notify('已新增純筆記', 'success');
+        notify(payload.dueAt === 0 ? '已新增純筆記並放入「珍藏」' : '已新增純筆記', 'success');
         return;
       }
 
@@ -340,7 +349,9 @@ export function App() {
       if (parsed.url) {
         const duplicate = await findDuplicateByUrl(parsed.url);
         if (duplicate) {
-          setListView(duplicate.status === 'done' ? 'done' : 'active');
+          setListView(
+            duplicate.status === 'done' ? 'done' : duplicate.due_at === 0 ? 'saved' : 'active'
+          );
           setTypeFilter('all');
           setSelectedTag(null);
           setSearchQuery('');
@@ -372,7 +383,7 @@ export function App() {
 
       await createItem(newItem);
       await refreshFromDb();
-      setListView('active');
+      setListView(payload.dueAt === 0 ? 'saved' : 'active');
       setTypeFilter('all');
       setSelectedTag(null);
       setSearchQuery('');
@@ -380,7 +391,11 @@ export function App() {
 
       const shouldFetchYoutubeTitle = !payload.title && parsed.needsYoutubeOEmbed && Boolean(newItem.url);
       notify(
-        shouldFetchYoutubeTitle ? '已新增 YouTube 影片，正在背景補抓片名…' : '已新增至列表',
+        shouldFetchYoutubeTitle
+          ? '已新增 YouTube 影片，正在背景補抓片名…'
+          : payload.dueAt === 0
+            ? '已新增並放入「珍藏」'
+            : '已新增至列表',
         'success'
       );
 
@@ -858,10 +873,23 @@ export function App() {
 
   const handleTogglePermanent = async (item: DigestItem) => {
     const isCurrentlyPermanent = item.due_at === 0;
-    const nextDue = isCurrentlyPermanent ? Date.now() + 7 * DAY_MS : 0;
+    const prevDueAt = item.due_at;
+    const restoreDays = settings.defaultExpiryDays > 0 ? settings.defaultExpiryDays : 7;
+    const nextDue = isCurrentlyPermanent ? Date.now() + restoreDays * DAY_MS : 0;
     await patchItem(item.id, { due_at: nextDue });
     await refreshFromDb();
-    notify(isCurrentlyPermanent ? '已取消常駐，改為 7 天提醒' : '已設為常駐', 'info');
+    notify(
+      isCurrentlyPermanent
+        ? `已從「珍藏」移回全部列表：${item.title}`
+        : `已移至「珍藏」：${item.title}`,
+      'info',
+      {
+        label: '復原',
+        onClick: () => {
+          void patchItem(item.id, { due_at: prevDueAt }).then(refreshFromDb);
+        },
+      }
+    );
   };
 
   const handleSetCustomDueAt = async (item: DigestItem, dueAt: number) => {
@@ -937,11 +965,16 @@ export function App() {
 
     await bulkCreateItems(newItems);
     await refreshFromDb();
-    setListView('active');
+    setListView(options.dueAt === 0 ? 'saved' : 'active');
     setTypeFilter('all');
     setSelectedTag(null);
     setSearchQuery('');
-    notify(`已成功批次匯入 ${newItems.length} 筆項目！`, 'success');
+    notify(
+      options.dueAt === 0
+        ? `已成功批次匯入 ${newItems.length} 筆項目至「珍藏」！`
+        : `已成功批次匯入 ${newItems.length} 筆項目！`,
+      'success'
+    );
   };
 
   const handleExportJson = async () => {
@@ -1052,6 +1085,7 @@ export function App() {
 
   const sidebarCounts = useMemo(() => {
     let active = 0;
+    let saved = 0;
     let done = 0;
     let youtube = 0;
     let instagram = 0;
@@ -1061,10 +1095,15 @@ export function App() {
 
     for (const item of items) {
       const isDone = item.status === 'done';
+      const isSaved = !isDone && item.due_at === 0;
+      const isActive = !isDone && item.due_at > 0;
+
       if (isDone) done++;
+      else if (isSaved) saved++;
       else active++;
 
-      const inCurrentView = listView === 'done' ? isDone : !isDone;
+      const inCurrentView =
+        listView === 'done' ? isDone : listView === 'saved' ? isSaved : isActive;
       if (inCurrentView) {
         if (item.type === 'youtube') youtube++;
         else if (item.type === 'instagram') instagram++;
@@ -1074,13 +1113,17 @@ export function App() {
       }
     }
 
-    return { active, done, youtube, instagram, facebook, article, note };
+    return { active, saved, done, youtube, instagram, facebook, article, note };
   }, [items, listView]);
 
   const sidebarTags = useMemo<TagCount[]>(() => {
     const freq = new Map<string, number>();
     for (const item of items) {
-      const inCurrentView = listView === 'done' ? item.status === 'done' : item.status !== 'done';
+      const isDone = item.status === 'done';
+      const isSaved = !isDone && item.due_at === 0;
+      const isActive = !isDone && item.due_at > 0;
+      const inCurrentView =
+        listView === 'done' ? isDone : listView === 'saved' ? isSaved : isActive;
       if (!inCurrentView) continue;
       for (const tag of item.tags) {
         freq.set(tag, (freq.get(tag) ?? 0) + 1);
@@ -1107,7 +1150,8 @@ export function App() {
     const q = searchQuery.trim().toLowerCase();
 
     const filtered = items.filter((item) => {
-      if (listView === 'active' && item.status !== 'inbox') return false;
+      if (listView === 'active' && (item.status !== 'inbox' || item.due_at === 0)) return false;
+      if (listView === 'saved' && (item.status !== 'inbox' || item.due_at !== 0)) return false;
       if (listView === 'done' && item.status !== 'done') return false;
       if (typeFilter !== 'all' && item.type !== typeFilter) return false;
       if (selectedTag && !item.tags.includes(selectedTag)) return false;
@@ -1149,6 +1193,18 @@ export function App() {
       <Sidebar
         openMobile={sidebarOpenMobile}
         onCloseMobile={() => setSidebarOpenMobile(false)}
+        collapsedDesktop={sidebarCollapsedDesktop}
+        onToggleCollapseDesktop={() => {
+          setSidebarCollapsedDesktop((prev) => {
+            const next = !prev;
+            try {
+              localStorage.setItem('read_it_later_sidebar_collapsed', next ? '1' : '0');
+            } catch {
+              // ignore
+            }
+            return next;
+          });
+        }}
         listView={listView}
         onSelectListView={(view) => {
           setListView(view);
@@ -1186,7 +1242,7 @@ export function App() {
             </button>
 
             <h1 className="truncate text-sm font-semibold tracking-[-0.01em] text-[var(--text-primary)] sm:text-[15px]">
-              {listView === 'done' ? '已完成' : '全部列表'}
+              {listView === 'done' ? '已完成' : listView === 'saved' ? '珍藏' : '全部列表'}
             </h1>
 
             {typeFilter !== 'all' && (

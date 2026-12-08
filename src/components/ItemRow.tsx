@@ -3,10 +3,10 @@ import {
   FileText,
   Film,
   Globe,
-  Infinity as InfinityIcon,
   Instagram,
   Pin,
   RotateCcw,
+  Star,
   StickyNote,
   Trash2,
   Youtube,
@@ -174,28 +174,31 @@ export function ItemRow({
         <div className="flex items-center gap-1">
           {!isDone && (
             <>
-              <button
-                type="button"
-                onClick={onExtend7Days}
-                title="從現在起延長 7 天"
-                aria-label={`延長「${item.title}」7 天`}
-                className="tabular-nums inline-flex h-7 min-w-[32px] items-center justify-center rounded-md px-1.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
-              >
-                +7d
-              </button>
+              {!isPermanent && (
+                <button
+                  type="button"
+                  onClick={onExtend7Days}
+                  title="從現在起延長 7 天"
+                  aria-label={`延長「${item.title}」7 天`}
+                  className="tabular-nums inline-flex h-7 min-w-[32px] items-center justify-center rounded-md px-1.5 text-[11px] font-medium text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]"
+                >
+                  +7d
+                </button>
+              )}
               <button
                 type="button"
                 onClick={onTogglePermanent}
-                title={isPermanent ? '取消常駐' : '設為常駐'}
-                aria-label={isPermanent ? `取消「${item.title}」常駐` : `將「${item.title}」設為常駐`}
+                title={isPermanent ? '從珍藏拿回全部列表' : '移至珍藏（常駐保存）'}
+                aria-label={isPermanent ? `將「${item.title}」從珍藏移回全部列表` : `將「${item.title}」移至珍藏`}
                 aria-pressed={isPermanent}
-                className={`inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors ${
+                className={`inline-flex h-7 items-center gap-1 rounded-md border px-2 text-[11px] font-medium transition-colors ${
                   isPermanent
-                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                    : 'text-[var(--text-muted)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
+                    ? 'border-[var(--warning-border)] bg-[var(--warning-bg)] text-[var(--warning)] hover:opacity-90'
+                    : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--bg-active)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <InfinityIcon className="h-3.5 w-3.5" />
+                <Star className={`h-3.5 w-3.5 ${isPermanent ? 'fill-current' : ''}`} aria-hidden="true" />
+                {isPermanent && <span>移回列表</span>}
               </button>
             </>
           )}

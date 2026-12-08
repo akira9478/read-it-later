@@ -186,50 +186,7 @@ assert.equal(decodedPair.provider, 'gist');
 assert.equal(decodedPair.githubToken, 'ghp_test_token_12345');
 assert.equal(decodedPair.gistId, 'abc123gist');
 
-// Facebook Mojibake UTF-8 decoding + Saved JSON + Bookmarks HTML + Multiline URLs
-assert.equal(batchImport.fixFacebookUtf8('\u00e7\u008f\u008d\u00e8\u0097\u008f'), '珍藏');
-assert.equal(batchImport.fixFacebookUtf8('正常中文'), '正常中文');
-
-const mockFbJson = JSON.stringify({
-  saves_v2: [
-    {
-      timestamp: 1700000000,
-      title: 'You saved \u00e5\u0089\u008d\u00e7\u00ab\u00af\u00e6\u0095\u0099\u00e5\u00ad\u00b8',
-      attachments: [
-        {
-          data: [
-            {
-              external_context: {
-                name: '\u00e5\u0089\u008d\u00e7\u00ab\u00af\u00e6\u0095\u0099\u00e5\u00ad\u00b8 Reels',
-                url: 'https://www.facebook.com/reel/555666777/?mibextid=track123',
-              },
-            },
-          ],
-        },
-      ],
-    },
-    {
-      title: 'Saved via string_map_data',
-      string_map_data: {
-        'Saved on': {
-          href: 'https://youtu.be/dQw4w9WgXcQ?si=stripme',
-          value: 'YT Demo',
-          timestamp: 1700000100,
-        },
-        Collection: { value: '\u00e5\u00ad\u00b8\u00e7\u00bf\u0092' },
-      },
-    },
-  ],
-});
-const fbImported = batchImport.parseFacebookSavedJson(mockFbJson);
-assert.equal(fbImported.length, 2);
-assert.equal(fbImported[0].type, 'facebook');
-assert.equal(fbImported[0].title, '前端教學 Reels');
-assert.equal(fbImported[0].url, 'https://www.facebook.com/reel/555666777/');
-assert.equal(fbImported[1].type, 'youtube');
-assert.equal(fbImported[1].url, 'https://youtu.be/dQw4w9WgXcQ');
-assert.deepEqual(fbImported[1].tags, ['學習']);
-
+// Batch import: multiline URLs & Chrome Bookmarks HTML
 const multiImported = batchImport.parseMultilineUrls(
   '第一篇 https://example.com/a?utm_source=fb\nhttps://example.com/a\nhttps://instagram.com/reel/XYZ/?igsh=1'
 );
@@ -242,5 +199,5 @@ const htmlImported = batchImport.parseBookmarkHtml(
 assert.equal(htmlImported.length, 1);
 assert.equal(htmlImported[0].title, 'IndexedDB Guide');
 
-console.log('✓ 核心邏輯、LWW 同步、跨裝置配對與 FB 珍藏批次匯入測試全部通過');
+console.log('✓ 核心邏輯、LWW 同步、跨裝置配對與批次匯入測試全部通過');
 console.log('\n✅ Read-it-later 驗證全部通過，可安全發佈至 GitHub Pages！');

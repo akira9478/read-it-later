@@ -41,7 +41,7 @@ export interface AppSettings {
   spreadsheetUrl: string;
 }
 
-export type ListView = 'active' | 'done';
+export type ListView = 'active' | 'saved' | 'done';
 export type TypeFilter = 'all' | ItemType;
 export type SortMode = 'newest' | 'urgency' | 'freshness';
 

@@ -368,7 +368,7 @@ export function AddItemModal({
                     label: defaultExpiryDays > 0 ? `預設（${defaultExpiryDays} 天）` : '預設（常駐）',
                   },
                   { id: '14d' as ExpiryOption, label: '14 天' },
-                  { id: 'permanent' as ExpiryOption, label: '常駐（不提醒）' },
+                  { id: 'permanent' as ExpiryOption, label: '放入珍藏（常駐）' },
                   { id: 'custom' as ExpiryOption, label: '自訂日期' },
                 ].map((opt) => (
                   <button
