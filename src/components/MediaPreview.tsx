@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowUpRight,
   Copy,
+  Film,
   Globe,
   Instagram,
   RefreshCw,
@@ -12,7 +13,9 @@ import { copyToClipboard } from '../utils/aiShortcuts';
 import {
   extractYouTubeVideoId,
   fetchYouTubeOEmbedTitle,
+  getFacebookEmbedUrl,
   getInstagramPermalink,
+  isFacebookReelUrl,
 } from '../utils/urlParser';
 
 declare global {
@@ -230,6 +233,59 @@ export function MediaPreview({ item, onRefreshTitle, onNotify }: MediaPreviewPro
             </div>
           </blockquote>
         </div>
+      </div>
+    );
+  }
+
+  if (item.type === 'facebook') {
+    const isReel = isFacebookReelUrl(item.url);
+    const embedSrc = getFacebookEmbedUrl(item.url);
+
+    return (
+      <div className="flex flex-col gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-xs">
+          <div className="flex items-center gap-2 font-medium text-[var(--text-primary)]">
+            <Film className="h-3.5 w-3.5 text-[#1877f2]" aria-hidden="true" />
+            <span>Facebook {isReel ? 'Reels' : '影片'} 預覽</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleCopyUrl}
+              aria-label="複製 Facebook 網址"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--border-hairline)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
+            >
+              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-[var(--cta-bg)] px-2.5 text-xs font-medium text-[var(--cta-text)] transition-colors hover:bg-[var(--cta-bg-hover)]"
+            >
+              在 FB 原視窗開啟
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+
+        <div className="flex justify-center overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-black">
+          <iframe
+            src={embedSrc}
+            title={item.title || 'Facebook Reels 預覽'}
+            className={
+              isReel
+                ? 'aspect-[9/16] h-[500px] max-h-[65vh] w-auto max-w-full border-0'
+                : 'aspect-video w-full border-0'
+            }
+            scrolling="no"
+            allow="autoplay; clipboard-write; encrypted-media; picture-in-picture; web-share"
+            allowFullScreen
+          />
+        </div>
+        <p className="text-[11px] text-[var(--text-muted)]">
+          若該則 Reels 為限好友觀看或短網址無法內嵌播放，請點右上方「在 FB 原視窗開啟」。
+        </p>
       </div>
     );
   }

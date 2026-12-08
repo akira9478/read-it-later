@@ -1,7 +1,7 @@
 {
   "name": "Read-it-later",
   "short_name": "Read-it-later",
-  "description": "純前端 Read-it-later 管理介面 — 支援 YouTube、Instagram、文章、Markdown 筆記與 Google Sheets 雙向同步",
+  "description": "純前端 Read-it-later 管理介面 — 支援 YouTube、Instagram、FB Reels、文章、Markdown 筆記與多平台雲端同步（GitHub Gist / Supabase / Google Sheets）",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

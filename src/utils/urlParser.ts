@@ -12,6 +12,9 @@ const TRACKING_PARAMS = new Set([
   'mc_cid',
   'mc_eid',
   'spm',
+  'mibextid',
+  'rdid',
+  'share_url',
 ]);
 
 export interface ParsedQuickInput {
@@ -55,8 +58,6 @@ export function cleanUrl(rawUrl: string): string {
       }
     });
     paramsToDelete.forEach((key) => parsed.searchParams.delete(key));
-
-    // Normalize trailing slash on Instagram permalinks if needed, keep clean string
     return parsed.toString();
   } catch {
     return rawUrl.trim();
@@ -114,6 +115,31 @@ export function isInstagramUrl(urlStr: string): boolean {
   }
 }
 
+export function isFacebookUrl(urlStr: string): boolean {
+  try {
+    const host = new URL(urlStr).hostname.toLowerCase().replace(/^www\./, '');
+    return (
+      host === 'facebook.com' ||
+      host === 'm.facebook.com' ||
+      host === 'web.facebook.com' ||
+      host === 'fb.watch' ||
+      host === 'fb.com'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function isFacebookReelUrl(urlStr: string): boolean {
+  if (!isFacebookUrl(urlStr)) return false;
+  try {
+    const parsed = new URL(urlStr);
+    return /\/(reels?|share\/r)\//i.test(parsed.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function getInstagramPermalink(urlStr: string): string {
   try {
     const parsed = new URL(urlStr);
@@ -128,10 +154,15 @@ export function getInstagramPermalink(urlStr: string): string {
   }
 }
 
+export function getFacebookEmbedUrl(urlStr: string): string {
+  return `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(urlStr)}&show_text=false&t=0`;
+}
+
 export function detectItemType(urlStr: string): ItemType {
   if (!urlStr) return 'note';
   if (extractYouTubeVideoId(urlStr)) return 'youtube';
   if (isInstagramUrl(urlStr)) return 'instagram';
+  if (isFacebookUrl(urlStr)) return 'facebook';
   return 'article';
 }
 
@@ -157,7 +188,6 @@ export function parseQuickAddInput(rawInput: string, now = Date.now()): ParsedQu
   const type = detectItemType(normalizedUrl);
   const timeLabel = formatShortTimestamp(now);
 
-  // Extract any extra accompanying caption/title text from shared text (e.g. IG share caption)
   const accompanyingText = trimmed.replace(extractedUrl, '').trim();
 
   let title = `${domain || '文章'} · ${timeLabel}`;
@@ -172,6 +202,14 @@ export function parseQuickAddInput(rawInput: string, now = Date.now()): ParsedQu
     title = accompanyingText
       ? accompanyingText.replace(/\s+/g, ' ').slice(0, 60)
       : `Instagram ${isReel ? 'Reels' : '貼文'} · ${timeLabel}`;
+    if (accompanyingText) {
+      contentMd = `> 分享文案：\n> ${accompanyingText.replace(/\n/g, '\n> ')}`;
+    }
+  } else if (type === 'facebook') {
+    const isReel = isFacebookReelUrl(normalizedUrl);
+    title = accompanyingText
+      ? accompanyingText.replace(/\s+/g, ' ').slice(0, 60)
+      : `Facebook ${isReel ? 'Reels' : '影片 / 貼文'} · ${timeLabel}`;
     if (accompanyingText) {
       contentMd = `> 分享文案：\n> ${accompanyingText.replace(/\n/g, '\n> ')}`;
     }

@@ -1,6 +1,7 @@
 import {
   Check,
   FileText,
+  Film,
   Globe,
   Infinity as InfinityIcon,
   Instagram,
@@ -33,6 +34,8 @@ function TypeIcon({ type }: { type: DigestItem['type'] }) {
       return <Youtube className="h-4 w-4 shrink-0 text-[#dc2626]" aria-hidden="true" />;
     case 'instagram':
       return <Instagram className="h-4 w-4 shrink-0 text-[#db2777]" aria-hidden="true" />;
+    case 'facebook':
+      return <Film className="h-4 w-4 shrink-0 text-[#1877f2]" aria-hidden="true" />;
     case 'article':
       return <Globe className="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />;
     case 'note':

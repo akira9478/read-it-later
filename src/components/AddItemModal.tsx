@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
+  Film,
   Globe,
   Instagram,
   Link2,
@@ -197,7 +198,7 @@ export function AddItemModal({
                 }`}
               >
                 <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                連結（YouTube / IG / 文章）
+                連結（YT / IG / FB / 文章）
               </button>
               <button
                 type="button"
@@ -229,7 +230,7 @@ export function AddItemModal({
                   type="text"
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
-                  placeholder="貼上 YouTube、Instagram（可含分享文案）或文章網址…"
+                  placeholder="貼上 YouTube、Instagram、FB Reels 或文章網址…"
                   className="h-10 w-full rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 text-sm text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:border-[var(--border-strong)]"
                 />
 
@@ -240,6 +241,9 @@ export function AddItemModal({
                     )}
                     {parsedLink.type === 'instagram' && (
                       <Instagram className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#db2777]" aria-hidden="true" />
+                    )}
+                    {parsedLink.type === 'facebook' && (
+                      <Film className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1877f2]" aria-hidden="true" />
                     )}
                     {parsedLink.type === 'article' && (
                       <Globe className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
@@ -253,9 +257,11 @@ export function AddItemModal({
                           ? '偵測為 YouTube 影片（留空標題將自動補抓片名）'
                           : parsedLink.type === 'instagram'
                             ? '偵測為 Instagram 內容'
-                            : parsedLink.type === 'article'
-                              ? `偵測為網頁文章 · ${parsedLink.domain}`
-                              : '未偵測到網址，將以純筆記儲存'}
+                            : parsedLink.type === 'facebook'
+                              ? '偵測為 Facebook / Reels'
+                              : parsedLink.type === 'article'
+                                ? `偵測為網頁文章 · ${parsedLink.domain}`
+                                : '未偵測到網址，將以純筆記儲存'}
                       </p>
                       {parsedLink.url && (
                         <p className="truncate font-mono text-[11px] text-[var(--text-muted)]">

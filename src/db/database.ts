@@ -1,15 +1,27 @@
 import Dexie, { type Table } from 'dexie';
 import type { AppSettings, DigestItem } from '../types';
 
+const ENV_SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? '';
+const ENV_SUPABASE_ANON_KEY = (import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined) ?? '';
+const ENV_GOOGLE_CLIENT_ID = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '';
+
 export const DEFAULT_SETTINGS: AppSettings = {
   id: 'default',
   defaultExpiryDays: 7,
   notebookLmUrl: 'https://notebooklm.google.com/',
-  googleClientId: (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '',
+  syncProvider: 'gist',
+  autoSync: true,
+  lastSyncedAt: 0,
+  githubToken: '',
+  githubUsername: '',
+  gistId: '',
+  gistUrl: '',
+  supabaseUrl: ENV_SUPABASE_URL,
+  supabaseAnonKey: ENV_SUPABASE_ANON_KEY,
+  supabaseEmail: '',
+  googleClientId: ENV_GOOGLE_CLIENT_ID,
   spreadsheetId: '',
   spreadsheetUrl: '',
-  lastSyncedAt: 0,
-  userEmail: '',
 };
 
 export class DigestInboxDB extends Dexie {
@@ -36,9 +48,9 @@ export async function getSettings(): Promise<AppSettings> {
   return {
     ...DEFAULT_SETTINGS,
     ...existing,
-    googleClientId:
-      existing.googleClientId ||
-      ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? ''),
+    supabaseUrl: existing.supabaseUrl || ENV_SUPABASE_URL,
+    supabaseAnonKey: existing.supabaseAnonKey || ENV_SUPABASE_ANON_KEY,
+    googleClientId: existing.googleClientId || ENV_GOOGLE_CLIENT_ID,
   };
 }
 

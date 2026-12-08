@@ -31,26 +31,43 @@ import {
   updateSettings,
 } from './db/database';
 import { useTheme } from './hooks/useTheme';
+import { syncWithGitHubGist } from './services/gistSync';
 import {
-  clearAccessToken,
-  getValidAccessToken,
+  clearGoogleAccessToken,
+  getValidGoogleAccessToken,
   requestGoogleAccessToken,
   syncWithGoogleSheet,
 } from './services/googleSync';
+import {
+  getStoredSupabaseSession,
+  supabaseSignIn,
+  supabaseSignOut,
+  supabaseSignUp,
+  syncWithSupabase,
+} from './services/supabaseSync';
 import type {
   AppSettings,
   DigestItem,
   ListView,
   SortMode,
+  SyncProvider,
   ToastMessage,
   TypeFilter,
 } from './types';
 import { DAY_MS, sortDigestItems } from './utils/expiry';
-import { fetchYouTubeOEmbedTitle, parseQuickAddInput } from './utils/urlParser';
+import {
+  cleanUrl,
+  detectItemType,
+  extractDomain,
+  extractFirstUrl,
+  fetchYouTubeOEmbedTitle,
+  parseQuickAddInput,
+} from './utils/urlParser';
 
 const TYPE_LABELS: Record<Exclude<TypeFilter, 'all'>, string> = {
   youtube: 'YouTube',
   instagram: 'Instagram',
+  facebook: 'FB Reels',
   article: '網頁文章',
   note: '純筆記',
 };
@@ -80,15 +97,59 @@ export function App() {
   const [addModalNotice, setAddModalNotice] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const [isGoogleSignedIn, setIsGoogleSignedIn] = useState<boolean>(
-    () => Boolean(getValidAccessToken())
-  );
   const [isSyncing, setIsSyncing] = useState(false);
+  const [gistAuthError, setGistAuthError] = useState(false);
+  const [isSupabaseSignedIn, setIsSupabaseSignedIn] = useState<boolean>(
+    () => Boolean(getStoredSupabaseSession())
+  );
+  const [isGoogleSignedIn, setIsGoogleSignedIn] = useState<boolean>(
+    () => Boolean(getValidGoogleAccessToken())
+  );
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [now, setNow] = useState(() => Date.now());
 
   const handledUrlAddRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
+  const autoSyncTimerRef = useRef<number | null>(null);
+
+  const providerStatus = useMemo(
+    () => ({
+      gist: Boolean(settings.githubToken.trim()) && !gistAuthError,
+      supabase:
+        Boolean(settings.supabaseUrl.trim() && settings.supabaseAnonKey.trim()) &&
+        isSupabaseSignedIn,
+      google: isGoogleSignedIn,
+    }),
+    [
+      gistAuthError,
+      isGoogleSignedIn,
+      isSupabaseSignedIn,
+      settings.githubToken,
+      settings.supabaseAnonKey,
+      settings.supabaseUrl,
+    ]
+  );
+
+  const isActiveProviderConnected = providerStatus[settings.syncProvider];
+
+  const syncStatusLabel = useMemo(() => {
+    if (settings.syncProvider === 'gist') {
+      if (!providerStatus.gist) return '設定雲端同步';
+      return settings.githubUsername ? `Gist · @${settings.githubUsername}` : 'Gist 已連線';
+    }
+    if (settings.syncProvider === 'supabase') {
+      if (!providerStatus.supabase) return '設定雲端同步';
+      return settings.supabaseEmail ? `Supabase · ${settings.supabaseEmail}` : 'Supabase 已連線';
+    }
+    return providerStatus.google ? 'Google Sheets 已連線' : '設定雲端同步';
+  }, [
+    providerStatus.gist,
+    providerStatus.google,
+    providerStatus.supabase,
+    settings.githubUsername,
+    settings.supabaseEmail,
+    settings.syncProvider,
+  ]);
 
   const notify = useCallback(
     (
@@ -200,9 +261,11 @@ export function App() {
           ? 'YouTube 影片'
           : newItem.type === 'instagram'
             ? 'Instagram 內容'
-            : newItem.type === 'article'
-              ? '網頁文章'
-              : '純筆記';
+            : newItem.type === 'facebook'
+              ? 'Facebook / Reels'
+              : newItem.type === 'article'
+                ? '網頁文章'
+                : '純筆記';
 
       notify(
         newItem.type === 'youtube'
@@ -322,26 +385,60 @@ export function App() {
     [notify, refreshFromDb, triggerHighlight]
   );
 
-  const runGoogleSync = useCallback(
-    async (token: string, silent = false) => {
+  const runProviderSync = useCallback(
+    async (
+      provider: SyncProvider,
+      options?: { silent?: boolean; explicitGistToken?: string; explicitGoogleToken?: string }
+    ) => {
+      const silent = options?.silent ?? false;
       setIsSyncing(true);
       try {
-        const result = await syncWithGoogleSheet(token);
-        await refreshFromDb();
-        setIsGoogleSignedIn(true);
-        if (!silent) {
-          notify(
-            `Google 試算表同步完成（共 ${result.mergedCount} 筆，拉取 ${result.pulledCount}、推送 ${result.pushedCount}）`,
-            'success'
-          );
+        if (provider === 'gist') {
+          const res = await syncWithGitHubGist(options?.explicitGistToken);
+          setGistAuthError(false);
+          await refreshFromDb();
+          if (!silent) {
+            notify(
+              `GitHub Gist 同步完成（共 ${res.mergedCount} 筆，拉取 ${res.pulledCount}、推送 ${res.pushedCount}）`,
+              'success'
+            );
+          }
+        } else if (provider === 'supabase') {
+          const res = await syncWithSupabase();
+          setIsSupabaseSignedIn(true);
+          await refreshFromDb();
+          if (!silent) {
+            notify(
+              `Supabase 同步完成（共 ${res.mergedCount} 筆，拉取 ${res.pulledCount}、推送 ${res.pushedCount}）`,
+              'success'
+            );
+          }
+        } else {
+          const token = options?.explicitGoogleToken ?? getValidGoogleAccessToken();
+          if (!token) {
+            throw new Error('GOOGLE_AUTH_REQUIRED');
+          }
+          const res = await syncWithGoogleSheet(token);
+          setIsGoogleSignedIn(true);
+          await refreshFromDb();
+          if (!silent) {
+            notify(
+              `Google Sheets 同步完成（共 ${res.mergedCount} 筆，拉取 ${res.pulledCount}、推送 ${res.pushedCount}）`,
+              'success'
+            );
+          }
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : '同步失敗';
-        if (message === 'AUTH_EXPIRED') {
+        if (message === 'AUTH_INVALID') {
+          setGistAuthError(true);
+          notify('GitHub Token 無效或已過期，請到系統設定重新貼上', 'error');
+        } else if (message === 'AUTH_REQUIRED') {
+          setIsSupabaseSignedIn(false);
+          if (!silent) notify('Supabase 登入已過期，請到系統設定重新登入', 'warning');
+        } else if (message === 'AUTH_EXPIRED' || message === 'GOOGLE_AUTH_REQUIRED') {
           setIsGoogleSignedIn(false);
-          if (!silent) {
-            notify('Google 授權已過期，請重新登入以同步試算表', 'warning');
-          }
+          if (!silent) notify('Google 授權已過期，請重新登入以同步試算表', 'warning');
         } else if (!silent) {
           notify(`同步失敗：${message}`, 'error');
         }
@@ -352,11 +449,12 @@ export function App() {
     [notify, refreshFromDb]
   );
 
-  // Initial load, URL ?add= intake, and silent auto-sync
+  // Initial load, URL ?add= intake, and silent auto-sync for active connected provider
   useEffect(() => {
     let active = true;
 
     async function bootstrap() {
+      const currentSettings = await getSettings();
       await refreshFromDb();
       if (!active) return;
       setIsLoaded(true);
@@ -379,10 +477,17 @@ export function App() {
         }
       }
 
-      const token = getValidAccessToken();
-      if (token) {
-        setIsGoogleSignedIn(true);
-        await runGoogleSync(token, true);
+      if (currentSettings.syncProvider === 'gist' && currentSettings.githubToken.trim()) {
+        await runProviderSync('gist', { silent: true });
+      } else if (
+        currentSettings.syncProvider === 'supabase' &&
+        currentSettings.supabaseUrl.trim() &&
+        currentSettings.supabaseAnonKey.trim() &&
+        getStoredSupabaseSession()
+      ) {
+        await runProviderSync('supabase', { silent: true });
+      } else if (currentSettings.syncProvider === 'google' && getValidGoogleAccessToken()) {
+        await runProviderSync('google', { silent: true });
       }
     }
 
@@ -391,7 +496,44 @@ export function App() {
     return () => {
       active = false;
     };
-  }, [handleQuickAdd, refreshFromDb, runGoogleSync]);
+  }, [handleQuickAdd, refreshFromDb, runProviderSync]);
+
+  // Debounced background auto-sync (3s) whenever local changes exist
+  useEffect(() => {
+    if (
+      !isLoaded ||
+      !settings.autoSync ||
+      !isActiveProviderConnected ||
+      dirtyCount === 0 ||
+      isSyncing
+    ) {
+      return;
+    }
+
+    if (autoSyncTimerRef.current !== null) {
+      window.clearTimeout(autoSyncTimerRef.current);
+    }
+
+    autoSyncTimerRef.current = window.setTimeout(() => {
+      void runProviderSync(settings.syncProvider, { silent: true });
+      autoSyncTimerRef.current = null;
+    }, 3000);
+
+    return () => {
+      if (autoSyncTimerRef.current !== null) {
+        window.clearTimeout(autoSyncTimerRef.current);
+        autoSyncTimerRef.current = null;
+      }
+    };
+  }, [
+    dirtyCount,
+    isActiveProviderConnected,
+    isLoaded,
+    isSyncing,
+    runProviderSync,
+    settings.autoSync,
+    settings.syncProvider,
+  ]);
 
   // Refresh expiry styles every minute
   useEffect(() => {
@@ -501,42 +643,135 @@ export function App() {
     setAddModalOpen(true);
   };
 
-  const handleGoogleConnectAndSync = async () => {
-    const currentSettings = await getSettings();
-    if (!currentSettings.googleClientId.trim()) {
-      setSettingsOpen(true);
-      notify('請先在系統設定填入 Google OAuth Client ID', 'info');
-      return;
-    }
+  const handleGistConnectAndSync = async (token: string) => {
+    setGistAuthError(false);
+    await updateSettings({ syncProvider: 'gist', githubToken: token });
+    await runProviderSync('gist', { explicitGistToken: token, silent: false });
+  };
 
+  const handleGistDisconnect = async () => {
+    setGistAuthError(false);
+    const updated = await updateSettings({
+      githubToken: '',
+      githubUsername: '',
+      gistId: '',
+      gistUrl: '',
+    });
+    setSettings(updated);
+    notify('已中斷 GitHub Gist 連線並清除本機 Token', 'info');
+  };
+
+  const handleSupabaseSignIn = async (
+    url: string,
+    anonKey: string,
+    email: string,
+    password: string
+  ) => {
+    setIsSyncing(true);
     try {
-      setIsSyncing(true);
-      const token = await requestGoogleAccessToken(
-        currentSettings.googleClientId,
-        currentSettings.spreadsheetId ? '' : 'consent'
-      );
-      setIsGoogleSignedIn(true);
-      await runGoogleSync(token, false);
+      await supabaseSignIn(url, anonKey, email, password);
+      await updateSettings({ syncProvider: 'supabase' });
+      setIsSupabaseSignedIn(true);
+      await runProviderSync('supabase', { silent: false });
     } catch (err) {
       setIsSyncing(false);
-      const msg = err instanceof Error ? err.message : 'Google 授權失敗';
-      notify(msg, 'error');
+      notify(err instanceof Error ? err.message : 'Supabase 登入失敗', 'error');
     }
   };
 
-  const handleSyncButtonClick = async () => {
-    const token = getValidAccessToken();
-    if (token) {
-      await runGoogleSync(token, false);
-      return;
+  const handleSupabaseSignUp = async (
+    url: string,
+    anonKey: string,
+    email: string,
+    password: string
+  ) => {
+    setIsSyncing(true);
+    try {
+      const res = await supabaseSignUp(url, anonKey, email, password);
+      if (res.session) {
+        await updateSettings({ syncProvider: 'supabase' });
+        setIsSupabaseSignedIn(true);
+        await runProviderSync('supabase', { silent: false });
+      } else {
+        setIsSyncing(false);
+        notify('註冊成功！請先至信箱點擊驗證連結，再回來按「登入並同步」', 'success');
+      }
+    } catch (err) {
+      setIsSyncing(false);
+      notify(err instanceof Error ? err.message : 'Supabase 註冊失敗', 'error');
     }
-    await handleGoogleConnectAndSync();
+  };
+
+  const handleSupabaseSignOut = async () => {
+    await supabaseSignOut();
+    setIsSupabaseSignedIn(false);
+    await refreshFromDb();
+    notify('已登出 Supabase，本機列表資料完整保留', 'info');
+  };
+
+  const handleGoogleConnectAndSync = async (clientId: string) => {
+    try {
+      setIsSyncing(true);
+      const currentSettings = await getSettings();
+      const token = await requestGoogleAccessToken(
+        clientId,
+        currentSettings.spreadsheetId ? '' : 'consent'
+      );
+      await updateSettings({ syncProvider: 'google', googleClientId: clientId });
+      setIsGoogleSignedIn(true);
+      await runProviderSync('google', { explicitGoogleToken: token, silent: false });
+    } catch (err) {
+      setIsSyncing(false);
+      notify(err instanceof Error ? err.message : 'Google 授權失敗', 'error');
+    }
   };
 
   const handleGoogleDisconnect = () => {
-    clearAccessToken();
+    clearGoogleAccessToken();
     setIsGoogleSignedIn(false);
-    notify('已中斷 Google 試算表連線，本機資料不受影響', 'info');
+    notify('已中斷 Google Sheets 連線，本機列表資料完整保留', 'info');
+  };
+
+  const handleSidebarSyncClick = async () => {
+    const currentSettings = await getSettings();
+    const activeProvider = currentSettings.syncProvider;
+
+    if (activeProvider === 'gist') {
+      if (!currentSettings.githubToken.trim()) {
+        setSettingsOpen(true);
+        notify('請選擇並設定雲端同步服務（GitHub Gist / Supabase / Google Sheets）', 'info');
+        return;
+      }
+      await runProviderSync('gist', { silent: false });
+      return;
+    }
+
+    if (activeProvider === 'supabase') {
+      if (
+        !currentSettings.supabaseUrl.trim() ||
+        !currentSettings.supabaseAnonKey.trim() ||
+        !getStoredSupabaseSession()
+      ) {
+        setSettingsOpen(true);
+        notify('請先於系統設定登入您的 Supabase 帳號', 'info');
+        return;
+      }
+      await runProviderSync('supabase', { silent: false });
+      return;
+    }
+
+    // Google Sheets
+    const token = getValidGoogleAccessToken();
+    if (token) {
+      await runProviderSync('google', { explicitGoogleToken: token, silent: false });
+      return;
+    }
+    if (!currentSettings.googleClientId.trim()) {
+      setSettingsOpen(true);
+      notify('請先於系統設定填入 Google Client ID，或改選 GitHub Gist / Supabase', 'info');
+      return;
+    }
+    await handleGoogleConnectAndSync(currentSettings.googleClientId);
   };
 
   const handleToggleStatus = async (item: DigestItem) => {
@@ -576,6 +811,30 @@ export function App() {
     await patchItem(item.id, { due_at: dueAt });
     await refreshFromDb();
     notify('已更新提醒期限', 'success');
+  };
+
+  const handleUpdateUrl = async (item: DigestItem, rawUrl: string) => {
+    const trimmed = rawUrl.trim();
+    if (!trimmed) {
+      await patchItem(item.id, { url: '', domain: '', type: 'note' });
+      await refreshFromDb();
+      notify('已清除網址並轉為純筆記', 'info');
+      return;
+    }
+
+    const extracted = extractFirstUrl(trimmed);
+    if (!extracted) {
+      notify('請輸入有效的 http:// 或 https:// 網址', 'warning');
+      return;
+    }
+
+    const normalizedUrl = cleanUrl(extracted);
+    const domain = extractDomain(normalizedUrl);
+    const type = detectItemType(normalizedUrl);
+
+    await patchItem(item.id, { url: normalizedUrl, domain, type });
+    await refreshFromDb();
+    notify('已更新網址並同步偵測類型', 'success');
   };
 
   const handleDeleteItem = async (item: DigestItem) => {
@@ -709,6 +968,7 @@ export function App() {
     let done = 0;
     let youtube = 0;
     let instagram = 0;
+    let facebook = 0;
     let article = 0;
     let note = 0;
 
@@ -721,12 +981,13 @@ export function App() {
       if (inCurrentView) {
         if (item.type === 'youtube') youtube++;
         else if (item.type === 'instagram') instagram++;
+        else if (item.type === 'facebook') facebook++;
         else if (item.type === 'article') article++;
         else if (item.type === 'note') note++;
       }
     }
 
-    return { active, done, youtube, instagram, article, note };
+    return { active, done, youtube, instagram, facebook, article, note };
   }, [items, listView]);
 
   const sidebarTags = useMemo<TagCount[]>(() => {
@@ -804,10 +1065,11 @@ export function App() {
         onSelectTag={setSelectedTag}
         counts={sidebarCounts}
         tags={sidebarTags}
-        isGoogleSignedIn={isGoogleSignedIn}
+        isSyncConnected={isActiveProviderConnected}
+        syncStatusLabel={syncStatusLabel}
         isSyncing={isSyncing}
         dirtyCount={dirtyCount}
-        onSyncClick={() => void handleSyncButtonClick()}
+        onSyncClick={() => void handleSidebarSyncClick()}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
@@ -909,24 +1171,18 @@ export function App() {
               <option value="freshness">逾期沉底</option>
             </select>
 
-            {/* Light / Dark Mode Switch in Top Bar */}
+            {/* Icon-only Light / Dark Mode Switch in Top Bar */}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? '切換為日間淺色模式' : '切換為夜間深色模式'}
               title={theme === 'dark' ? '切換為日間模式' : '切換為夜間模式'}
-              className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
             >
               {theme === 'dark' ? (
-                <>
-                  <Sun className="h-3.5 w-3.5 text-[#fbbf24]" aria-hidden="true" />
-                  <span className="hidden xl:inline">日間</span>
-                </>
+                <Sun className="h-4 w-4 text-[#fbbf24]" aria-hidden="true" />
               ) : (
-                <>
-                  <Moon className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden xl:inline">夜間</span>
-                </>
+                <Moon className="h-4 w-4" aria-hidden="true" />
               )}
             </button>
 
@@ -1131,6 +1387,7 @@ export function App() {
                 onUpdateTitle={(title) => {
                   void patchItem(selectedItem.id, { title }).then(refreshFromDb);
                 }}
+                onUpdateUrl={(url) => void handleUpdateUrl(selectedItem, url)}
                 onUpdateTags={(tags) => {
                   void patchItem(selectedItem.id, { tags }).then(refreshFromDb);
                 }}
@@ -1160,13 +1417,18 @@ export function App() {
       <SettingsModal
         open={settingsOpen}
         settings={settings}
-        isGoogleSignedIn={isGoogleSignedIn}
+        providerStatus={providerStatus}
         isSyncing={isSyncing}
         onClose={() => setSettingsOpen(false)}
         onSaveSettings={handleSaveSettings}
-        onGoogleConnect={handleGoogleConnectAndSync}
-        onGoogleSyncNow={handleSyncButtonClick}
+        onGistConnectAndSync={handleGistConnectAndSync}
+        onGistDisconnect={handleGistDisconnect}
+        onSupabaseSignIn={handleSupabaseSignIn}
+        onSupabaseSignUp={handleSupabaseSignUp}
+        onSupabaseSignOut={handleSupabaseSignOut}
+        onGoogleConnectAndSync={handleGoogleConnectAndSync}
         onGoogleDisconnect={handleGoogleDisconnect}
+        onSyncNow={(provider) => runProviderSync(provider, { silent: false })}
         onExportJson={handleExportJson}
         onImportJson={handleImportJson}
         onNotify={notify}

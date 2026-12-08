@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   Cloud,
   CloudOff,
+  Film,
   Globe,
   Hash,
   Instagram,
@@ -35,11 +36,13 @@ interface SidebarProps {
     done: number;
     youtube: number;
     instagram: number;
+    facebook: number;
     article: number;
     note: number;
   };
   tags: TagCount[];
-  isGoogleSignedIn: boolean;
+  isSyncConnected: boolean;
+  syncStatusLabel: string;
   isSyncing: boolean;
   dirtyCount: number;
   onSyncClick: () => void;
@@ -57,7 +60,8 @@ export function Sidebar({
   onSelectTag,
   counts,
   tags,
-  isGoogleSignedIn,
+  isSyncConnected,
+  syncStatusLabel,
   isSyncing,
   dirtyCount,
   onSyncClick,
@@ -154,6 +158,7 @@ export function Sidebar({
             { id: 'all' as TypeFilter, label: '全部類型', icon: ListFilter, count: null },
             { id: 'youtube' as TypeFilter, label: 'YouTube', icon: Youtube, count: counts.youtube },
             { id: 'instagram' as TypeFilter, label: 'Instagram', icon: Instagram, count: counts.instagram },
+            { id: 'facebook' as TypeFilter, label: 'FB Reels', icon: Film, count: counts.facebook },
             { id: 'article' as TypeFilter, label: '網頁文章', icon: Globe, count: counts.article },
             { id: 'note' as TypeFilter, label: '純筆記', icon: StickyNote, count: counts.note },
           ].map((entry) => {
@@ -238,19 +243,21 @@ export function Sidebar({
           disabled={isSyncing}
           className="flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)] disabled:opacity-50"
         >
-          <span className="flex items-center gap-2">
+          <span className="flex min-w-0 items-center gap-2">
             {isSyncing ? (
-              <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : isGoogleSignedIn ? (
-              <Cloud className="h-3.5 w-3.5 text-[var(--success)]" aria-hidden="true" />
+              <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            ) : isSyncConnected ? (
+              <Cloud className="h-3.5 w-3.5 shrink-0 text-[var(--success)]" aria-hidden="true" />
             ) : (
-              <CloudOff className="h-3.5 w-3.5 text-[var(--text-faint)]" aria-hidden="true" />
+              <CloudOff className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
             )}
-            {isSyncing ? '同步中…' : isGoogleSignedIn ? 'Google 試算表已連線' : '連線 Google 試算表'}
+            <span className="truncate">
+              {isSyncing ? '同步中…' : syncStatusLabel}
+            </span>
           </span>
-          {dirtyCount > 0 && isGoogleSignedIn && !isSyncing && (
+          {dirtyCount > 0 && isSyncConnected && !isSyncing && (
             <span
-              className="h-2 w-2 rounded-full bg-[var(--warning)]"
+              className="h-2 w-2 shrink-0 rounded-full bg-[var(--warning)]"
               title={`尚有 ${dirtyCount} 筆變更待同步`}
             />
           )}
@@ -265,7 +272,7 @@ export function Sidebar({
           className="flex h-8 w-full items-center gap-2 rounded-lg px-2.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-hover)] hover:text-[var(--text-primary)]"
         >
           <Settings className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>系統設定與 OAuth 教學</span>
+          <span>系統設定</span>
         </button>
       </div>
     </div>

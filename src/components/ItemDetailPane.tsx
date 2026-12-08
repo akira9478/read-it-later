@@ -4,6 +4,7 @@ import {
   Calendar,
   Check,
   Infinity as InfinityIcon,
+  Link2,
   Maximize2,
   Minimize2,
   Plus,
@@ -30,6 +31,7 @@ interface ItemDetailPaneProps {
   onSetCustomDueAt: (dueAt: number) => void;
   onDelete: () => void;
   onUpdateTitle: (title: string) => void;
+  onUpdateUrl: (url: string) => void;
   onUpdateTags: (tags: string[]) => void;
   onUpdateContent: (contentMd: string) => void;
   onNotify: (text: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -58,11 +60,13 @@ export function ItemDetailPane({
   onSetCustomDueAt,
   onDelete,
   onUpdateTitle,
+  onUpdateUrl,
   onUpdateTags,
   onUpdateContent,
   onNotify,
 }: ItemDetailPaneProps) {
   const titleInputId = useId();
+  const urlInputId = useId();
   const tagInputId = useId();
   const dateInputId = useId();
 
@@ -71,16 +75,20 @@ export function ItemDetailPane({
   const isPermanent = item.due_at === 0;
 
   const [titleDraft, setTitleDraft] = useState(item.title);
+  const [urlDraft, setUrlDraft] = useState(item.url);
   const [tagInput, setTagInput] = useState('');
   const titleTimerRef = useRef<number | null>(null);
   const lastItemIdRef = useRef(item.id);
   const lastCommittedTitleRef = useRef(item.title);
+  const lastCommittedUrlRef = useRef(item.url);
 
   useEffect(() => {
     if (lastItemIdRef.current !== item.id) {
       lastItemIdRef.current = item.id;
       lastCommittedTitleRef.current = item.title;
+      lastCommittedUrlRef.current = item.url;
       setTitleDraft(item.title);
+      setUrlDraft(item.url);
       setTagInput('');
       return;
     }
@@ -88,7 +96,11 @@ export function ItemDetailPane({
       lastCommittedTitleRef.current = item.title;
       setTitleDraft(item.title);
     }
-  }, [item.id, item.title]);
+    if (item.url !== lastCommittedUrlRef.current) {
+      lastCommittedUrlRef.current = item.url;
+      setUrlDraft(item.url);
+    }
+  }, [item.id, item.title, item.url]);
 
   useEffect(() => {
     return () => {
@@ -108,6 +120,13 @@ export function ItemDetailPane({
       onUpdateTitle(nextTitle.trim() || '未命名項目');
       titleTimerRef.current = null;
     }, 500);
+  };
+
+  const commitUrlChange = () => {
+    const trimmed = urlDraft.trim();
+    if (trimmed === lastCommittedUrlRef.current) return;
+    lastCommittedUrlRef.current = trimmed;
+    onUpdateUrl(trimmed);
   };
 
   const handleAddTag = (rawTag: string) => {
@@ -293,6 +312,38 @@ export function ItemDetailPane({
                     />
                   </label>
                 </>
+              )}
+            </div>
+
+            {/* Editable URL Bar */}
+            <div className="flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-sidebar)] px-2.5 py-1.5">
+              <Link2 className="h-3.5 w-3.5 shrink-0 text-[var(--text-faint)]" aria-hidden="true" />
+              <label htmlFor={urlInputId} className="sr-only">
+                連結網址
+              </label>
+              <input
+                id={urlInputId}
+                type="text"
+                value={urlDraft}
+                onChange={(e) => setUrlDraft(e.target.value)}
+                onBlur={commitUrlChange}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitUrlChange();
+                  }
+                }}
+                placeholder="輸入或修改網址（留空會轉為純筆記）…"
+                className="min-w-0 flex-1 bg-transparent font-mono text-xs text-[var(--text-primary)] placeholder:text-[var(--text-faint)] focus:outline-none"
+              />
+              {urlDraft.trim() !== item.url && (
+                <button
+                  type="button"
+                  onClick={commitUrlChange}
+                  className="shrink-0 rounded-md bg-[var(--cta-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--cta-text)] hover:bg-[var(--cta-bg-hover)]"
+                >
+                  更新網址
+                </button>
               )}
             </div>
 
